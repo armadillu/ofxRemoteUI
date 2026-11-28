@@ -86,6 +86,7 @@ void ofApp::setup() {
 	controllers.setup();
 	#ifdef TARGET_OSX
 	NativeMacMenu::setup([this](NativeMacMenu::Command command) {
+		invalidateView();
 		switch (command) {
 			case NativeMacMenu::Connect: connectTo(host, port); break;
 			case NativeMacMenu::Refresh: client.requestCompleteUpdate(); break;
@@ -131,7 +132,7 @@ void ofApp::update() {
 	const bool wasConnected = client.isReadyToSend();
 	client.update(dt);
 	const auto changedParams = client.getChangedParamsList();
-	if (!changedParams.empty()) lastActivity = std::chrono::steady_clock::now();
+	if (!changedParams.empty()) invalidateView();
 	for (const auto &name : changedParams) {
 		client.markParamModifiedNow(name);
 		updateChangedParameter(name);
@@ -148,6 +149,7 @@ void ofApp::update() {
 		for (const auto &path : files) importPresetFile(path);
 	}
 	if (wasConnected && !client.isReadyToSend()) {
+		invalidateView();
 		clearConnectionView();
 		if (status != "Disconnected") {
 			status = "Disconnected";
@@ -162,9 +164,9 @@ void ofApp::update() {
 			continuousRefreshTimer = 0.0f;
 		}
 	}
-	if (diffHighlightUntil > 0.0f && ofGetElapsedTimef() >= diffHighlightUntil) { diffParams.clear(); diffHighlightUntil = 0.0f; }
-	if (missingPresetWarningUntil > 0.f && ofGetElapsedTimef() >= missingPresetWarningUntil) { missingPresetParams.clear(); missingPresetWarningUntil = 0.f; }
-	if (boundBlinkUntil > 0.0f && ofGetElapsedTimef() >= boundBlinkUntil) { blinkingBoundParams.clear(); boundBlinkUntil = 0.0f; }
+	if (diffHighlightUntil > 0.0f && ofGetElapsedTimef() >= diffHighlightUntil) { diffParams.clear(); diffHighlightUntil = 0.0f; invalidateView(); }
+	if (missingPresetWarningUntil > 0.f && ofGetElapsedTimef() >= missingPresetWarningUntil) { missingPresetParams.clear(); missingPresetWarningUntil = 0.f; invalidateView(); }
+	if (boundBlinkUntil > 0.0f && ofGetElapsedTimef() >= boundBlinkUntil) { blinkingBoundParams.clear(); boundBlinkUntil = 0.0f; invalidateView(); }
 	controllers.update(dt, bindingServer(), [this](const std::string &name, const ControllerBindings::Input &event) { applyControllerInput(name, event); }, [this](const std::string &name, const ControllerBindings::Input &event) {
 		return client.isReadyToSend() && client.paramExistsForName(name) && (!event.button || client.getParamForName(name).type == REMOTEUI_PARAM_BOOL);
 	});
@@ -173,10 +175,9 @@ void ofApp::update() {
 	#endif
 	using Clock = std::chrono::steady_clock;
 	const auto now = Clock::now();
-	auto *window = static_cast<GLFWwindow *>(ofGetWindowPtr()->getWindowContext());
-	const bool mouseInWindow = window && glfwGetWindowAttrib(window, GLFW_HOVERED) == GLFW_TRUE;
-	const bool idle = !mouseInWindow && controllers.bindings.empty() && controllers.learning.empty() && now - lastActivity >= std::chrono::seconds(1);
-	const int targetRate = idle ? std::min(monitorFrameRate, 5) : monitorFrameRate;
+	const bool inactive = now - lastActivity >= std::chrono::seconds(1);
+	const bool monitoringControllers = !controllers.bindings.empty() || !controllers.learning.empty();
+	const int targetRate = !inactive ? monitorFrameRate : std::min(monitorFrameRate, monitoringControllers ? 60 : 5);
 	const auto interval = std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(1.0 / targetRate));
 	if (targetRate != pacedFrameRate || frameDeadline.time_since_epoch().count() == 0 || now > frameDeadline + interval) {
 		pacedFrameRate = targetRate;
@@ -266,10 +267,36 @@ void ofApp::drawMenuBar() {
 	#endif
 }
 
-void ofApp::draw() {
-	if (!gui.isSetup()) return;
-	gui.begin();
-	ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * parameterFontScale(rowHeight));
+
+ofApp::ViewRenderMode ofApp::prepareViewRender() {
+	if (!gui.isSetup()) return ViewRenderMode::Skip;
+	auto *window = static_cast<GLFWwindow *>(ofGetWindowPtr()->getWindowContext());
+	int width = 0, height = 0;
+	if (window) glfwGetFramebufferSize(window, &width, &height);
+	if (width <= 0 || height <= 0) return ViewRenderMode::Skip;
+	if (!cachedView.isAllocated() || cachedView.getWidth() != width || cachedView.getHeight() != height) {
+		cachedView.allocate(width, height, GL_RGBA);
+		viewDirty = true;
+	}
+	const auto now = std::chrono::steady_clock::now();
+	// Detached platform windows must continue to receive their own ImGui frames.
+	const bool detachedWindows = ImGui::GetPlatformIO().Viewports.Size > 1;
+	const bool recentlyActive = now - lastActivity < std::chrono::seconds(1);
+	const bool animated = viewHasWatchedParams || !groupToggleTimes.empty() || !controllers.learning.empty() ||
+		!diffParams.empty() || !missingPresetParams.empty() || !blinkingBoundParams.empty() ||
+		(highlightChangesSinceLoad && !changedSinceLoad.empty());
+	// Periodic frames keep tooltips, caret blinking and other ImGui timers alive.
+	const auto refreshInterval = animated ? std::chrono::milliseconds(200) : std::chrono::milliseconds(1000);
+	const bool refresh = viewDirty || recentlyActive || detachedWindows ||
+		now - lastViewRender >= refreshInterval;
+	if (!refresh && cachedView.isAllocated()) return ViewRenderMode::ReuseCache;
+	viewDirty = false;
+	lastViewRender = now;
+	viewHasWatchedParams = false;
+	return cachedView.isAllocated() && !detachedWindows ? ViewRenderMode::RenderToCache : ViewRenderMode::RenderDirectly;
+}
+
+void ofApp::updateViewInteraction() {
 	const ImGuiIO &input = ImGui::GetIO();
 	bool interacting = input.MouseDelta.x != 0.f || input.MouseDelta.y != 0.f || input.MouseWheel != 0.f || input.MouseWheelH != 0.f || ImGui::IsAnyItemActive();
 	for (bool down : input.MouseDown) interacting |= down;
@@ -279,6 +306,25 @@ void ofApp::draw() {
 		activeMouseSlider.clear();
 		relativeSliderTracking = false;
 	}
+}
+
+void ofApp::draw() {
+	const ViewRenderMode mode = prepareViewRender();
+	if (mode == ViewRenderMode::Skip) return;
+	if (mode == ViewRenderMode::ReuseCache) {
+		ofSetColor(255);
+		cachedView.draw(0, ofGetHeight(), ofGetWidth(), -ofGetHeight());
+		return;
+	}
+	const bool cacheFrame = mode == ViewRenderMode::RenderToCache;
+	if (cacheFrame) {
+		cachedView.begin();
+		const ofColor background = ofGetBackgroundColor();
+		ofClear(background.r, background.g, background.b, 255);
+	}
+	gui.begin();
+	ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * parameterFontScale(rowHeight));
+	updateViewInteraction();
 	if (ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_DockingEnable) ImGui::DockSpaceOverViewport();
 	drawMenuBar();
 	drawParameterPanel();
@@ -328,6 +374,12 @@ void ofApp::draw() {
 
 	ImGui::PopFont();
 	gui.end();
+	if (!cacheFrame) viewDirty = true;
+	if (cacheFrame) {
+		cachedView.end();
+		ofSetColor(255);
+		cachedView.draw(0, ofGetHeight(), ofGetWidth(), -ofGetHeight());
+	}
 }
 
 void ofApp::exit() {
@@ -347,6 +399,7 @@ void ofApp::clientCallback(RemoteUIClientCallBackArg arg) {
 }
 
 void ofApp::onClientEvent(const RemoteUIClientCallBackArg &arg) {
+	invalidateView();
 	if (arg.action == SERVER_SENT_LOG_LINE) {
 		serverLogLines.push_back(ofGetTimestampString("%H:%M:%S") + " >> " + arg.msg);
 		if (serverLogLines.size() > 300) serverLogLines.erase(serverLogLines.begin(), serverLogLines.begin() + 50);

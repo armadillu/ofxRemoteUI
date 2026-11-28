@@ -848,6 +848,7 @@ void ofApp::drawParameter(const std::string &name) {
 	const ImVec2 itemMin = ImGui::GetItemRectMin();
 	const float textY = itemMin.y + std::floor(style.ItemSpacing.y * .5f);
 	const bool watched = client.isParamWatched(name);
+	viewHasWatchedParams |= watched;
 	const float textLeft = labelPos.x + labelPadding;
 	const float textRight = std::max(textLeft, labelPos.x + clippedLabelWidth - labelPadding);
 	const bool missingFromPreset = missingPresetParams.count(name) != 0;

@@ -16,8 +16,26 @@ public:
 	void draw() override;
 	void exit() override;
 	void dragEvent(ofDragInfo dragInfo) override;
+	void keyPressed(int) override { invalidateView(); }
+	void keyReleased(int) override { invalidateView(); }
+	void mouseMoved(int, int) override { invalidateView(); }
+	void mouseDragged(int, int, int) override { invalidateView(); }
+	void mousePressed(int, int, int) override { invalidateView(); }
+	void mouseReleased(int, int, int) override { invalidateView(); }
+	void mouseScrolled(int, int, float, float) override { invalidateView(); }
+	void mouseEntered(int, int) override { invalidateView(); }
+	void mouseExited(int, int) override { invalidateView(); }
+	void windowResized(int, int) override { invalidateView(); }
 
 private:
+	void invalidateView() { viewDirty = true; lastActivity = std::chrono::steady_clock::now(); }
+	enum class ViewRenderMode { Skip, ReuseCache, RenderToCache, RenderDirectly };
+	ViewRenderMode prepareViewRender();
+	void updateViewInteraction();
+	ofFbo cachedView;
+	bool viewDirty = true;
+	bool viewHasWatchedParams = false;
+	std::chrono::steady_clock::time_point lastViewRender{};
 	static void clientCallback(RemoteUIClientCallBackArg arg);
 	void onClientEvent(const RemoteUIClientCallBackArg &arg);
 	void drawParameterPanel();

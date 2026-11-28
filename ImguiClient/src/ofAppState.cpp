@@ -70,6 +70,7 @@ void ofApp::applyControllerInput(const std::string &name, const ControllerBindin
 			default: return;
 		}
 	}
+	invalidateView();
 	sendEditedParam(name, p);
 }
 
