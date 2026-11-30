@@ -8,7 +8,7 @@ struct ImFont;
 class ofxRemoteUIClient_ImGui {
 public:
 	bool setup(GLFWwindow *window = nullptr, bool docking = true, bool multiViewport = true);
-	void begin();
+	void begin(float scrollGain = 1.f);
 	void end();
 	void shutdown();
 	void setFloating(bool enabled);

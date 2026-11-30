@@ -888,6 +888,8 @@ void ofApp::drawParameter(const std::string &name) {
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.f, 8.f));
 	ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.f, 0.f, 0.f, 1.f));
 	if (ImGui::BeginPopupContextItem("parameter-context")) {
+		if (ImGui::MenuItem("Copy parameter name"))
+			ImGui::SetClipboardText(name.c_str());
 
 		const auto baseline = changeBaseline.find(name);
 		const bool changed = baseline != changeBaseline.end() && p.type == baseline->second.type && !sameParameterValue(p, baseline->second);

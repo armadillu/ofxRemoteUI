@@ -229,6 +229,7 @@ void ofApp::savePreferences() const {
 	out << columnBaseWidth << '\n';
 	out << "highlightChangesSinceLoad=" << (highlightChangesSinceLoad ? 1 : 0) << '\n';
 	out << "windowOpacity=" << windowOpacity << '\n';
+	out << "scrollWheelGain=" << scrollWheelGain << '\n';
 	if (auto window = ofGetWindowPtr()) {
 		int x = 0, y = 0, width = 0, height = 0;
 		auto *glfwWindow = static_cast<GLFWwindow *>(window->getWindowContext());
@@ -258,6 +259,11 @@ void ofApp::loadPreferences() {
 			float savedOpacity;
 			std::istringstream value(option.substr(14));
 			if (value >> savedOpacity && std::isfinite(savedOpacity)) windowOpacity = ofClamp(savedOpacity, .2f, 1.f);
+		}
+		else if (option.rfind("scrollWheelGain=", 0) == 0) {
+			float savedGain;
+			std::istringstream value(option.substr(16));
+			if (value >> savedGain && std::isfinite(savedGain)) scrollWheelGain = ofClamp(savedGain, .1f, 10.f);
 		}
 	}
 	if (host.empty()) host = "127.0.0.1";

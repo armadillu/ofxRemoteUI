@@ -132,8 +132,9 @@ bool ofxRemoteUIClient_ImGui::setup(GLFWwindow *window, bool docking, bool multi
 	return true;
 }
 
-void ofxRemoteUIClient_ImGui::begin() {
+void ofxRemoteUIClient_ImGui::begin(float scrollGain) {
 	if (!contextCreated || !platformBackendReady || !rendererBackendReady) return;
+	ImGui_ImplGlfw_SetScrollGain(scrollGain);
 	ImGui_ImplOpenGL3_NewFrame();
 	ImGui_ImplGlfw_NewFrame();
 	sanitizeMonitorBounds(mainWindow);

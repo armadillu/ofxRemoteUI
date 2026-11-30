@@ -322,7 +322,7 @@ void ofApp::draw() {
 		const ofColor background = ofGetBackgroundColor();
 		ofClear(background.r, background.g, background.b, 255);
 	}
-	gui.begin();
+	gui.begin(scrollWheelGain);
 	ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * parameterFontScale(rowHeight));
 	updateViewInteraction();
 	if (ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_DockingEnable) ImGui::DockSpaceOverViewport();

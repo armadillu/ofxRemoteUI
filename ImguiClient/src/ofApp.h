@@ -114,6 +114,7 @@ private:
 	bool showLogPanel = false;
 	bool showServerLogPanel = false;
 	bool autoScrollLog = true;
+	float scrollWheelGain = 1.f;
 	bool receivedFullSync = false;
 	std::size_t lastSyncCount = 0;
 	float lastSyncTime = -1.0f;

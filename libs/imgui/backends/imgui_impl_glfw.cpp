@@ -255,6 +255,7 @@ struct ImGui_ImplGlfw_Data
     ImVec2                  LastValidMousePos;
     float                   PendingScrollX;
     float                   PendingScrollY;
+    float                   ScrollGain;
     GLFWwindow*             KeyOwnerWindows[GLFW_KEY_LAST];
     bool                    IsWayland;
     bool                    InstalledCallbacks;
@@ -286,7 +287,7 @@ struct ImGui_ImplGlfw_Data
     PFN_XFlush                  XFlush;
 #endif
 
-    ImGui_ImplGlfw_Data()   { memset((void*)this, 0, sizeof(*this)); }
+    ImGui_ImplGlfw_Data()   { memset((void*)this, 0, sizeof(*this)); ScrollGain = 1.0f; }
 };
 
 // Backend data stored in io.BackendPlatformUserData to allow support for multiple Dear ImGui contexts
@@ -1228,7 +1229,7 @@ void ImGui_ImplGlfw_NewFrame()
     bd->PendingScrollX -= scrollX;
     bd->PendingScrollY -= scrollY;
     if (scrollX != 0.0f || scrollY != 0.0f)
-        io.AddMouseWheelEvent(scrollX, scrollY);
+        io.AddMouseWheelEvent(scrollX * bd->ScrollGain, scrollY * bd->ScrollGain);
 
     bd->MouseIgnoreButtonUp = false;
     ImGui_ImplGlfw_UpdateMouseData();
@@ -1236,6 +1237,12 @@ void ImGui_ImplGlfw_NewFrame()
 
     // Update game controllers (if enabled and available)
     ImGui_ImplGlfw_UpdateGamepads();
+}
+
+void ImGui_ImplGlfw_SetScrollGain(float gain)
+{
+    ImGui_ImplGlfw_Data* bd = ImGui_ImplGlfw_GetBackendData();
+    if (bd) bd->ScrollGain = gain;
 }
 
 // GLFW doesn't provide a portable sleep function

@@ -83,7 +83,7 @@ void ofApp::drawServerLogPanel() {
 }
 
 void ofApp::drawSettingsPanel() {
-	ImGui::SetNextWindowSize(ImVec2(350, 370), ImGuiCond_Always);
+	ImGui::SetNextWindowSize(ImVec2(350, 400), ImGuiCond_Always);
 	prepareSecondaryWindow();
 	if (!ImGui::Begin("Settings", &showSettings, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoResize)) { ImGui::End(); return; }
 	framedCheckbox("Auto-connect to new servers", &autoConnectToNewServers);
@@ -95,6 +95,7 @@ void ofApp::drawSettingsPanel() {
 	framedCheckbox("Color knobs control alpha", &controllers.colorControlsAlpha);
 	framedCheckbox("Highlight changes after loading presets", &highlightPresetDiff);
 	framedCheckbox("Auto-scroll logs", &autoScrollLog);
+	ImGui::SliderFloat("Scroll wheel gain", &scrollWheelGain, 0.1f, 10.f, "%.1fx");
 	float uiScalePercent = parameterFontScale(rowHeight) * 100.f;
 	if (ImGui::SliderFloat("UI Scale", &uiScalePercent, 100.f * 12.f / ClientStyle::baseFontSize, 100.f * 22.f / ClientStyle::baseFontSize, "%.0f%%")) rowHeight = 2.f + ClientStyle::baseFontSize * uiScalePercent / 100.f;
 	ImGui::SliderFloat("Column width", &columnBaseWidth, 220.f, 500.f, "%.0f px");
