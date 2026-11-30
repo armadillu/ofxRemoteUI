@@ -177,7 +177,7 @@ void ofApp::update() {
 	const auto now = Clock::now();
 	const bool inactive = now - lastActivity >= std::chrono::seconds(1);
 	const bool monitoringControllers = !controllers.bindings.empty() || !controllers.learning.empty();
-	const int targetRate = !inactive ? monitorFrameRate : std::min(monitorFrameRate, monitoringControllers ? 60 : 5);
+	const int targetRate = !inactive ? monitorFrameRate : std::min(monitorFrameRate, monitoringControllers ? 60 : 15);
 	const auto interval = std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(1.0 / targetRate));
 	if (targetRate != pacedFrameRate || frameDeadline.time_since_epoch().count() == 0 || now > frameDeadline + interval) {
 		pacedFrameRate = targetRate;
@@ -205,8 +205,7 @@ void ofApp::drawMenuBar() {
 	if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_3, menuShortcutFlags)) { showBindings = true; bindingServerFilter.clear(); focusBindings = true; }
 	if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Comma, menuShortcutFlags)) showSettings = !showSettings;
 	if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Q, menuShortcutFlags)) ofExit();
-	#endif
-	#ifndef TARGET_OSX
+
 	const float menuScale = parameterFontScale(rowHeight);
 	const ImGuiStyle &menuBaseStyle = ImGui::GetStyle();
 	const ImVec4 windowBg = menuBaseStyle.Colors[ImGuiCol_WindowBg];
@@ -380,6 +379,11 @@ void ofApp::draw() {
 		ofSetColor(255);
 		cachedView.draw(0, ofGetHeight(), ofGetWidth(), -ofGetHeight());
 	}
+	// Draw outside the cached FBO so the dot only appears on freshly rendered frames.
+	ofPushStyle();
+	ofSetColor(255, 150, 0);
+	ofDrawCircle(ofGetWidth() - 10, 10, 4);
+	ofPopStyle();
 }
 
 void ofApp::exit() {

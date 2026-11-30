@@ -149,6 +149,7 @@ void ofxRemoteUIBuiltInClient::drawOverlay(const View &view, int screenW, int sc
 	int spacing = lineH;
 	int bottomBarHeight = lineH * 4.25;
 	int frameNum = ofGetFrameNum();
+	const bool blinkOn = (ofGetElapsedTimeMillis() * 20 / 1000) % 2 == 0;
 
 	//bottom bar
 	if (uiAlpha > 0.99 || view.showDuringEdits){
@@ -181,7 +182,7 @@ void ofxRemoteUIBuiltInClient::drawOverlay(const View &view, int screenW, int sc
 	ofSetColor(64);
 	ofDrawRectangle(0 , 0, screenW / uiScale, lineH);
 	ofColor textBlinkC ;
-	if(frameNum%6 < 3) textBlinkC = ofColor(0,0);
+	if(blinkOn) textBlinkC = ofColor(0,0);
 	else textBlinkC = ofColor(255,0,0);
 
 	ofVec2f dpos = ofVec2f(charW * 23, lineH * 0.65);
@@ -252,7 +253,7 @@ void ofxRemoteUIBuiltInClient::drawOverlay(const View &view, int screenW, int sc
 			if (view.selectedItem != i){
 				ofSetColor(p.r, p.g, p.b);
 			}else{
-				if(frameNum%5 < 1) ofSetColor(255);
+				if(blinkOn) ofSetColor(255);
 				else ofSetColor(255,0,0);
 			}
 
