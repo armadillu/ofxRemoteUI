@@ -368,6 +368,14 @@ void ofApp::draw() {
 	//draw fps
 	string fps = "fps: " + ofToString(ofGetFrameRate(), 0);
 	position.x -= viewport->WorkSize.x - textSize.x - 2 * padding;
+	const float dotRadius = std::max(2.f, std::round(2.5f * statusScale));
+
+	// ImGui uses logical viewport coordinates; openFrameworks may use Retina pixels.
+	const float windowScaleX = viewport->Size.x > 0.f ? ofGetWidth() / viewport->Size.x : 1.f;
+	const float windowScaleY = viewport->Size.y > 0.f ? ofGetHeight() / viewport->Size.y : 1.f;
+	const ImVec2 dotPosition((position.x + dotRadius - viewport->Pos.x) * windowScaleX,
+		(position.y + fontSize * .5f - viewport->Pos.y) * windowScaleY);
+	position.x += dotRadius * 2.f + std::round(4.f * statusScale);
 	ImGui::GetForegroundDrawList(viewport)->AddText(font, fontSize, position, ImGui::GetColorU32(ImGuiCol_Text), fps.c_str());
 	ImGui::PopStyleVar();
 
@@ -380,10 +388,14 @@ void ofApp::draw() {
 		cachedView.draw(0, ofGetHeight(), ofGetWidth(), -ofGetHeight());
 	}
 	// Draw outside the cached FBO so the dot only appears on freshly rendered frames.
+	ofPushView();
+	ofSetupScreen();
 	ofPushStyle();
-	ofSetColor(255, 150, 0);
-	ofDrawCircle(ofGetWidth() - 10, 10, 4);
+	ofFill();
+	ofSetColor(255, 150, 0, 128);
+	ofDrawCircle(dotPosition.x, dotPosition.y, dotRadius * windowScaleX);
 	ofPopStyle();
+	ofPopView();
 }
 
 void ofApp::exit() {

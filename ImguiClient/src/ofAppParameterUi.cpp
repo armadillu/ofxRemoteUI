@@ -712,6 +712,8 @@ void ofApp::drawParameter(const std::string &name) {
 		case REMOTEUI_PARAM_BOOL: {
 			const ImVec2 pos = ImGui::GetCursorScreenPos();
 			const float frameHeight = ImGui::GetFrameHeight();
+			ImGui::GetWindowDrawList()->AddRectFilled(pos, ImVec2(pos.x + controlWidth, pos.y + frameHeight),
+				ImGui::GetColorU32(ImGuiCol_FrameBg), rectRounding);
 			const float horizontalPadding = style.FramePadding.x;
 			const float buttonWidth = std::min(controlWidth, std::max(frameHeight * 2.f, ImGui::CalcTextSize("OFF").x + horizontalPadding * 2.f));
 			const float buttonHeight = sliderGrabHeight(frameHeight);
