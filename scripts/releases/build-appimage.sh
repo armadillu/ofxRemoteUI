@@ -25,7 +25,7 @@ for cmd in curl convert file make; do
 done
 [[ -f $project_dir/Makefile ]] || { echo "Client project not found: $project_dir" >&2; exit 1; }
 echo "Building ofxRemoteUI Client in $project_dir..."
-make -C "$project_dir" -j"${JOBS:-$(nproc)}" Release
+make -C "$project_dir" Release ccache=ccache JOBS="-j$(nproc)"
 [[ -x $binary ]] || { echo "Build succeeded but executable not found: $binary" >&2; exit 1; }
 file -b "$binary" | grep -q 'ELF 64-bit.*x86-64' || { echo "Not an x86_64 Linux executable: $binary" >&2; exit 1; }
 [[ -d $client_dir/bin/data/fonts && -f $client_dir/assets/RemoteUI.png ]] || { echo 'App icon or fonts are missing.' >&2; exit 1; }
