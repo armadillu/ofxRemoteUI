@@ -58,6 +58,73 @@ void ofxRemoteUIBuiltInClient::drawUiWithFontStash2(const std::string &fontPath,
 }
 #endif
 
+#ifdef USE_OFX_SLUG
+void ofxRemoteUIBuiltInClient::drawUiWithSlug(const std::string &fontPath, float fontSize, ofxRemoteUISimpleNotifications &onScreenNotifications){
+	if(!std::isfinite(fontSize) || fontSize <= 0){
+		ofLogError("ofxRemoteUIServer") << "ofxSlug requires a positive font size";
+		return;
+	}
+	// Include the Latin-1 glyphs and the ellipsis used by the color component indicator.
+	std::string glyphs;
+	for(uint32_t codepoint = 32; codepoint <= 255; ++codepoint) ofUTF8Append(glyphs, codepoint);
+	glyphs += "…";
+	if(!slugFont.addFont("mono", fontPath, glyphs)) return;
+
+	const ofxSlug::Style style("mono", fontSize);
+	const auto bounds = slugFont.getTextBounds("Mp", style, 0, 0);
+	const float emAdvance = slugFont.parseText("M", style).front().advance;
+	charW = emAdvance > 0 ? emAdvance : fontSize * 0.5f;
+	lineH = std::ceil(std::max(bounds.height * 1.25f, fontSize * 1.2f));
+	slugFontSize = fontSize;
+	fontRenderer = RENDER_WITH_OFXSLUG;
+	onScreenNotifications.drawUiWithSlug(&slugFont);
+	clearLayout();
+}
+
+void ofxRemoteUIBuiltInClient::queueSlugText(const std::string &text, float x, float baseline){
+	if(text.empty()) return;
+	const ofxSlug::Style style("mono", slugFontSize, ofGetStyle().color);
+	if(style.color.a == 0) return;
+	auto items = slugFont.parseText(text, style);
+	if(text.find_first_of("\r\n\t") == std::string::npos){
+		slugLines.push_back({x, baseline, std::move(items)});
+		return;
+	}
+
+	// Preserve repeated spaces for the preset and color indicators.
+	const float tabStop = slugFont.parseText(" ", style).front().advance * std::max(1, slugFont.tabWidth);
+	slugLines.push_back({x, baseline, {}});
+	float width = 0;
+	for(auto &item : items){
+		if(item.text == "\r") continue;
+		if(item.text == "\n"){
+			baseline += lineH;
+			width = 0;
+			slugLines.push_back({x, baseline, {}});
+			continue;
+		}
+		if(item.text == "\t" && tabStop > 0){
+			const float nextTab = (std::floor(width / tabStop + 0.0001f) + 1.0f) * tabStop;
+			item.advance = nextTab - width;
+		}
+		width += item.advance;
+		slugLines.back().items.push_back(std::move(item));
+	}
+}
+#endif
+
+void ofxRemoteUIBuiltInClient::flushText(){
+	#ifdef USE_OFX_FONTSTASH
+	fontStashBatch.flush(font);
+	#endif
+	#ifdef USE_OFX_SLUG
+	if(!slugLines.empty()){
+		slugFont.drawPositionedLines(slugLines);
+		slugLines.clear();
+	}
+	#endif
+}
+
 void ofxRemoteUIBuiltInClient::drawUiWithBitmapFont(ofxRemoteUISimpleNotifications &onScreenNotifications){
 	fontRenderer = RENDER_WITH_OF_BITMAP_FONT;
 	onScreenNotifications.drawUiWithBitmapFont();
@@ -79,7 +146,13 @@ void ofxRemoteUIBuiltInClient::drawString(const std::string & text, float x, flo
 			break;
 
 		#ifdef USE_OFX_FONTSTASH
-		case RENDER_WITH_OFXFONTSTASH: font.drawMultiLine(text, fontSize, x, y + lineH * 0.135); break;
+		case RENDER_WITH_OFXFONTSTASH:{
+			const float baseline = y + lineH * 0.135f;
+			if(!fontStashBatch.queue(font, text, fontSize, x, baseline, ofGetStyle().color)){
+				flushText();
+				font.drawMultiLine(text, fontSize, x, baseline);
+			}
+		}break;
 		#endif
 
 		#ifdef USE_OFX_FONTSTASH2
@@ -87,6 +160,9 @@ void ofxRemoteUIBuiltInClient::drawString(const std::string & text, float x, flo
 			ofxFontStash2::Style style = ofxFontStash2::Style("mono", fontSize2, ofGetStyle().color);
 			font2.drawColumnNVG(text, style, x, y + lineH * 0.125, ofGetWidth());
 		}break;
+		#endif
+		#ifdef USE_OFX_SLUG
+		case RENDER_WITH_OFXSLUG: queueSlugText(text, x, y + lineH * 0.125f); break;
 		#endif
 		default:break;
 	}
@@ -148,6 +224,9 @@ void ofxRemoteUIBuiltInClient::drawOverlay(const View &view, int screenW, int sc
 	int valSpaceW = realColW - valOffset;
 	int spacing = lineH;
 	int bottomBarHeight = lineH * 4.25;
+	#ifdef USE_OFX_SLUG
+	if(fontRenderer == RENDER_WITH_OFXSLUG) bottomBarHeight = lineH * 5.25f;
+	#endif
 	int frameNum = ofGetFrameNum();
 	const bool blinkOn = (ofGetElapsedTimeMillis() * 20 / 1000) % 2 == 0;
 
@@ -179,6 +258,7 @@ void ofxRemoteUIBuiltInClient::drawOverlay(const View &view, int screenW, int sc
 	}
 
 	//preset selection / top bar
+	flushText();
 	ofSetColor(64);
 	ofDrawRectangle(0 , 0, screenW / uiScale, lineH);
 	ofColor textBlinkC ;
@@ -219,6 +299,8 @@ void ofxRemoteUIBuiltInClient::drawOverlay(const View &view, int screenW, int sc
 	else ofSetColor(textBlinkC);
 	drawString("+ PRESET SELECTION: ", charW * 3,  dpos.y);
 
+	// The parameters use a separate horizontal scrolling transform.
+	flushText();
 	int linesInited = uiLines.getNumVertices() > 0 ;
 	ofPushMatrix();
 
@@ -246,6 +328,7 @@ void ofxRemoteUIBuiltInClient::drawOverlay(const View &view, int screenW, int sc
 			}
 
 			if(p.type == REMOTEUI_PARAM_SPACER){
+				flushText();
 				ofColor c = ofColor(p.r, p.g, p.b);
 				ofSetColor(c * 0.3);
 				ofDrawRectangle(x , -spacing + y + spacing * 0.33, realColW, spacing);
@@ -291,6 +374,7 @@ void ofxRemoteUIBuiltInClient::drawOverlay(const View &view, int screenW, int sc
 					drawString(p.stringVal, x + valOffset, y);
 					break;
 				case REMOTEUI_PARAM_COLOR:{
+					flushText();
 					ofPushStyle();
 					ofSetColor(p.redVal, p.greenVal, p.blueVal, p.alphaVal);
 					ofDrawRectangle(x + valOffset - 1, y - spacing * 0.6, -spacing * 0.85, spacing * 0.85);
@@ -343,6 +427,7 @@ void ofxRemoteUIBuiltInClient::drawOverlay(const View &view, int screenW, int sc
 		}
 	}
 
+	flushText();
 	//tiny clock top left
 	if (uiAlpha < 1.0 && !view.showDuringEdits){
 		ofMesh m;
@@ -412,12 +497,12 @@ void ofxRemoteUIBuiltInClient::setScale(float s, ofxRemoteUISimpleNotifications 
 	if(fabs(s - uiScale) > FLT_EPSILON){
 		uiScale = s;
 		#ifdef USE_OFX_FONTSTASH
-		if(fontFile.size()){ //re-create font with higher uiscale
+		if(fontRenderer == RENDER_WITH_OFXFONTSTASH){ //re-create font with higher uiscale
 			drawUiWithFontStash(fontFile, fontSize, onScreenNotifications);
 		}
 		#endif
 		#ifdef USE_OFX_FONTSTASH2
-		if(fontStashFile2.size()){ //re-create font with higher uiscale
+		if(fontRenderer == RENDER_WITH_OFXFONTSTASH2){ //re-create font with higher uiscale
 			drawUiWithFontStash2(fontStashFile2, fontSize2, onScreenNotifications);
 		}
 		#endif

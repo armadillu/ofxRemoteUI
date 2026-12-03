@@ -22,6 +22,10 @@ void ofApp::setup(){
 					//if you dont specify, the server will choose a random one
 					//the first time you launch it, and will use it forever
 
+	#ifdef USE_OFX_SLUG
+	RUI_GET_INSTANCE()->drawUiWithSlug("VeraMono-Bold.ttf");
+	#endif
+
 	// SETUP A CALLBACK ///////////////////////////////////////////
 	ofAddListener(RUI_GET_OF_EVENT(), this, &ofApp::clientDidSomething);
 

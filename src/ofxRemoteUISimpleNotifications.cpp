@@ -70,13 +70,13 @@ void ofxRemoteUISimpleNotifications::draw(float x, float y){
 
 	for(size_t i = 0; i < notifications.size(); i++){
 		float a = ofClamp( RUI_NOTIFICATION_ALPHA_OVERFLOW * notifications[i].time, 0.0f, 1.0f);
-		float hh = drawStringWithBox("ofxRemoteUIServer: " + notifications[i].msg,
+		auto box = drawStringWithBox("ofxRemoteUIServer: " + notifications[i].msg,
 									 x,
 									 yy,
 									 ofColor(0, 255 * a),
 									 RUI_NOTIFICATION_COLOR
 									 );
-		yy -= hh;
+		yy -= box.height;
 	}
 
 	for(size_t i = 0; i < logLines.size(); i++){
@@ -90,13 +90,13 @@ void ofxRemoteUISimpleNotifications::draw(float x, float y){
 		if(blink > 0.01){
 			rainbow.setHsb((30 * ofGetFrameNum())%255, 255, 255);
 		}
-		float hh = drawStringWithBox("Log: " + logLines[i].logLine + repeatCount,
+		auto box = drawStringWithBox("Log: " + logLines[i].logLine + repeatCount,
 									 x + 20 * blink,
 									 yy,
 									 ofColor(0, 255 * a),
 									 rainbow * blink + fontColor * (1.0 - blink)
 									 );
-		yy -= hh;
+		yy -= box.height;
 	}
 
 	typedef std::map<string, ParamNotification>::iterator it_type;
@@ -107,7 +107,7 @@ void ofxRemoteUISimpleNotifications::draw(float x, float y){
 
 		string total = it->first + ": " + it->second.value;
 		ofColor bgColor = (fresh > 0.1 ) ? it->second.bgColor : ofColor(it->second.bgColor, 255 * a);
-		float hh = drawStringWithBox( total,
+		auto box = drawStringWithBox( total,
 									 x,
 									 yy,
 									 bgColor,
@@ -116,6 +116,15 @@ void ofxRemoteUISimpleNotifications::draw(float x, float y){
 
 		int xx = x + total.length() * 8 + 4;
 		int yyy = yy + 6 - RUI_NOTIFICATION_LINEHEIGHT;
+		#ifdef USE_OFX_SLUG
+		if(fontRenderer == RENDER_WITH_OFXSLUG){
+			xx = std::ceil(box.getRight());
+			yyy = box.getBottom() - RUI_NOTIFICATION_LINEHEIGHT;
+		}
+		#endif
+		#ifdef USE_OFX_FONTSTASH
+		if(fontRenderer == RENDER_WITH_OFXFONTSTASH && (it->second.color.a != 0 || it->second.range)) flushText();
+		#endif
 		if (it->second.color.a != 0){ //this is a color type param - draw swatch
 			ofPushStyle();
 			ofSetColor(it->second.color, a * 255);
@@ -140,6 +149,11 @@ void ofxRemoteUISimpleNotifications::draw(float x, float y){
 					ofDrawRectangle(x + r.width + r.x + 4, yy + r.y - diff / 2, 40, RUI_NOTIFICATION_LINEHEIGHT);
 				}break;
 #endif
+
+#ifdef USE_OFX_SLUG
+				case RENDER_WITH_OFXSLUG:
+					ofDrawRectangle(xx, yyy, 40, RUI_NOTIFICATION_LINEHEIGHT); break;
+#endif
 				default:break;
 			}
 			ofPopStyle();
@@ -159,16 +173,16 @@ void ofxRemoteUISimpleNotifications::draw(float x, float y){
 			ofDrawRectangle(xx + pad - knobW/2 + (sliderW - 2 * pad) * ofClamp(it->second.pct, 0, 1), yyy + voff, knobW , knobW );
 
 		}
-		yy -= hh;
+		yy -= box.height;
 	}
 
 	auto it2 = paramWatchOrder.begin();
 	while(it2 != paramWatchOrder.end()){
 		string & name = it2->second;
 		const auto & watch = paramWatch[name];
-		float hh = drawStringWithBox( "[" + name + "] " + watch.value,
+		auto box = drawStringWithBox( "[" + name + "] " + watch.value,
 									 x, yy, watch.bgColor, watch.color );
-		yy -= hh;
+		yy -= box.height;
 		++it2;
 	}
 
@@ -176,12 +190,26 @@ void ofxRemoteUISimpleNotifications::draw(float x, float y){
 	while(it3 != variableWatchOrder.rend()){
 		string & name = it3->second;
 		const auto & watch = variableWatch[name];
-		float hh = drawStringWithBox( "*(" + name + ") = " + watch.value,
+		auto box = drawStringWithBox( "*(" + name + ") = " + watch.value,
 									 x, yy, watch.bgColor, watch.color, 11, 12 );
-		yy -= hh;
+		yy -= box.height;
 		++it3;
 	}
+	flushText();
 };
+
+void ofxRemoteUISimpleNotifications::flushText(){
+	#ifdef USE_OFX_FONTSTASH
+	if(font) fontStashBatch.flush(*font);
+	#endif
+	#ifdef USE_OFX_SLUG
+	// Each box owns its row, so all backgrounds and widgets can precede one text batch.
+	if(!slugLines.empty()){
+		slugFont->drawPositionedLines(slugLines);
+		slugLines.clear();
+	}
+	#endif
+}
 
 void ofxRemoteUISimpleNotifications::addNotification(const string & msg){
 	SimpleNotification n;
@@ -304,6 +332,13 @@ void ofxRemoteUISimpleNotifications::drawUiWithFontStash2(ofxFontStash2::Fonts *
 }
 #endif
 
+#ifdef USE_OFX_SLUG
+void ofxRemoteUISimpleNotifications::drawUiWithSlug(ofxSlug *font){
+	fontRenderer = RENDER_WITH_OFXSLUG;
+	slugFont = font;
+}
+#endif
+
 void ofxRemoteUISimpleNotifications::drawUiWithBitmapFont(){
 	fontRenderer = RENDER_WITH_OF_BITMAP_FONT;
 }
@@ -316,7 +351,7 @@ void ofxRemoteUISimpleNotifications::setLogNotificationScreenTime(float t){
 	logScreenTime = t;
 }
 
-float ofxRemoteUISimpleNotifications::drawStringWithBox(const string & text, int x, int y, const ofColor& background, const ofColor& foreground, float fontSize, float lineH){
+ofRectangle ofxRemoteUISimpleNotifications::drawStringWithBox(const string & text, int x, int y, const ofColor& background, const ofColor& foreground, float fontSize, float lineH){
 
 	switch (fontRenderer) {
 		case RENDER_WITH_OF_BITMAP_FONT:{
@@ -325,20 +360,29 @@ float ofxRemoteUISimpleNotifications::drawStringWithBox(const string & text, int
 
 #ifdef USE_OFX_FONTSTASH
 		case RENDER_WITH_OFXFONTSTASH:{
-			ofRectangle r = font->getBBox(text, fontSize, x, y);
+			const auto ink = font->getBBox(text, fontSize, x, y);
+			ofRectangle r = ink;
 			float diff = floor(lineH - r.height);
 			r.x = x - 4;
 			r.y -= diff * 0.5f;
 			r.width += diff + 2;
 			r.height += diff;
 			r.height = ceil(r.height);
+			// A later background can cover a preceding row's text.
+			if(!fontStashBatch.empty() && r.getBottom() + 1 >= fontStashTextTop) flushText();
 			ofPushStyle();
 			ofSetColor(background);
 			ofDrawRectangle(r);
-			ofSetColor(foreground);
-			font->draw(text, fontSize, x, y);
+			const bool batchWasEmpty = fontStashBatch.empty();
+			if(text.find('\n') != std::string::npos || !fontStashBatch.queue(*font, text, fontSize, x, y, foreground)){
+				flushText();
+				ofSetColor(foreground);
+				font->draw(text, fontSize, x, y);
+			}else{
+				fontStashTextTop = batchWasEmpty ? ink.getTop() : std::min(fontStashTextTop, ink.getTop());
+			}
 			ofPopStyle();
-			return floor(r.height);
+			return r;
 		}break;
 #endif
 
@@ -357,10 +401,36 @@ float ofxRemoteUISimpleNotifications::drawStringWithBox(const string & text, int
 			ofDrawRectangle(r);
 			font2->draw(text, s, x, y);
 			ofPopStyle();
-			return floor(r.height);
+			return r;
 		}break;
+#endif
+
+#ifdef USE_OFX_SLUG
+		case RENDER_WITH_OFXSLUG:{
+			const ofxSlug::Style style("mono", fontSize, foreground);
+			auto layout = slugFont->layoutLines(slugFont->parseText(text, style), std::numeric_limits<float>::infinity());
+			const auto ink = slugFont->getTextBounds(text, style, 0, 0);
+			const float bottom = y + 4;
+			// Multiline messages grow up from the bottom of their row.
+			const float baseline = std::floor(bottom - std::max(4.0f, ink.getBottom() + 2.0f));
+			const float top = std::floor(std::min(bottom - lineH, baseline + ink.getTop() - 2.0f));
+			const float left = x + std::min(0.0f, ink.getLeft()) - 4.0f;
+			float width = ink.getRight();
+			float lineY = layout.lines.empty() ? baseline : baseline - layout.lines.front().maxSize;
+			for(auto &line : layout.lines){
+				width = std::max(width, line.width);
+				slugLines.push_back({float(x), lineY + line.maxSize, std::move(line.items)});
+				lineY += line.height;
+			}
+			ofRectangle box(left, top, x + width + 4.0f - left, bottom - top);
+			ofPushStyle();
+			ofSetColor(background);
+			ofDrawRectangle(box);
+			ofPopStyle();
+			return box;
+		}
 #endif
 		default:break;
 	}
-	return RUI_NOTIFICATION_LINEHEIGHT;
+	return {float(x), float(y), 0, RUI_NOTIFICATION_LINEHEIGHT};
 }

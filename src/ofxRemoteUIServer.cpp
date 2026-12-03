@@ -1568,6 +1568,12 @@ void ofxRemoteUIServer::drawUiWithFontStash2(const string &fontPath, float fontS
 }
 #endif
 
+#ifdef USE_OFX_SLUG
+void ofxRemoteUIServer::drawUiWithSlug(const string &fontPath, float fontSize){
+	builtInClient.drawUiWithSlug(fontPath, fontSize, onScreenNotifications);
+}
+#endif
+
 void ofxRemoteUIServer::drawUiWithBitmapFont(){
 	builtInClient.drawUiWithBitmapFont(onScreenNotifications);
 }

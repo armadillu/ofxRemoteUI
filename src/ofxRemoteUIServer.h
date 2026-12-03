@@ -216,6 +216,10 @@ public:
 	void drawUiWithFontStash2(const std::string &fontPath, float fontSize = 15.0f /*good with VeraMonoBold*/);
 	ofxFontStash2::Fonts & getFont2(){return builtInClient.getFont2();}
 	#endif
+	#ifdef USE_OFX_SLUG
+	void drawUiWithSlug(const std::string &fontPath, float fontSize = 15.0f);
+	ofxSlug & getSlugFont(){return builtInClient.getSlugFont();}
+	#endif
 
 	bool builtInClientIsVisible(){return showUI;}
 	

@@ -61,12 +61,20 @@ public:
 	void drawUiWithFontStash2(const std::string &fontPath, float fontSize, ofxRemoteUISimpleNotifications &notifications);
 	ofxFontStash2::Fonts &getFont2() { return font2; }
 	#endif
+	#ifdef USE_OFX_SLUG
+	void drawUiWithSlug(const std::string &fontPath, float fontSize, ofxRemoteUISimpleNotifications &notifications);
+	ofxSlug &getSlugFont() { return slugFont; }
+	#endif
 
 private:
 	void drawOverlay(const View &view, int screenW, int screenH);
 	void drawNotifications(const View &view, ofxRemoteUISimpleNotifications &notifications, int x, int y);
 	void drawString(const std::string &text, float x, float y);
 	void drawString(const std::string &text, const ofVec2f &pos);
+	void flushText();
+	#ifdef USE_OFX_SLUG
+	void queueSlugText(const std::string &text, float x, float baseline);
+	#endif
 
 	ofVboMesh uiLines;
 	int layoutScreenWidth = -1;
@@ -83,12 +91,14 @@ private:
 	enum FontRenderer {
 		RENDER_WITH_OF_BITMAP_FONT,
 		RENDER_WITH_OFXFONTSTASH,
-		RENDER_WITH_OFXFONTSTASH2
+		RENDER_WITH_OFXFONTSTASH2,
+		RENDER_WITH_OFXSLUG
 	};
 	FontRenderer fontRenderer = RENDER_WITH_OF_BITMAP_FONT;
 
 	#ifdef USE_OFX_FONTSTASH
 	ofxFontStash font;
+	ofxRemoteUIFontStashBatch<ofxFontStash> fontStashBatch;
 	std::string fontFile;
 	float fontSize;
 	#endif
@@ -96,6 +106,11 @@ private:
 	std::string fontStashFile2;
 	ofxFontStash2::Fonts font2;
 	float fontSize2;
+	#endif
+	#ifdef USE_OFX_SLUG
+	ofxSlug slugFont;
+	float slugFontSize = 15.0f;
+	std::vector<ofxSlug::PositionedLine> slugLines;
 	#endif
 
 	const float ruiLineH = 20;

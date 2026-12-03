@@ -34,7 +34,7 @@
 #endif
 
 #ifdef USE_OFX_FONTSTASH
-	#include "ofxFontStash.h"
+	#include "ofxRemoteUIFontStashBatch.h"
 #endif
 
 // ofxFontStash2 //////////////////////////////////////////////////////////////////////////////////
@@ -49,6 +49,10 @@
 
 #ifdef USE_OFX_FONTSTASH2
 #include "ofxFontStash2.h"
+#endif
+
+#ifdef USE_OFX_SLUG
+#include "ofxSlug.h"
 #endif
 
 
@@ -103,6 +107,9 @@ public:
 	#ifdef USE_OFX_FONTSTASH2
 	void drawUiWithFontStash2(ofxFontStash2::Fonts * font2_);
 	#endif
+	#ifdef USE_OFX_SLUG
+	void drawUiWithSlug(ofxSlug *font);
+	#endif
 	void drawUiWithBitmapFont();
 
 
@@ -111,21 +118,29 @@ public:
 
 private:
 
-	//return height of box
-	float drawStringWithBox(const string & text, int x, int y, const ofColor& background, const ofColor& foreground, float fontSize = RUI_NOTIFICATION_FONTSIZE, float lineH = RUI_NOTIFICATION_LINEHEIGHT );
+	ofRectangle drawStringWithBox(const string & text, int x, int y, const ofColor& background, const ofColor& foreground, float fontSize = RUI_NOTIFICATION_FONTSIZE, float lineH = RUI_NOTIFICATION_LINEHEIGHT );
+	void flushText();
 
 	#ifdef USE_OFX_FONTSTASH
 	ofxFontStash * font = nullptr;
+	ofxRemoteUIFontStashBatch<ofxFontStash> fontStashBatch;
+	float fontStashTextTop = 0;
 	#endif
 
 	#ifdef USE_OFX_FONTSTASH2
 	ofxFontStash2::Fonts * font2 = nullptr;
 	#endif
 
+	#ifdef USE_OFX_SLUG
+	ofxSlug *slugFont = nullptr;
+	std::vector<ofxSlug::PositionedLine> slugLines;
+	#endif
+
 	enum FontRenderer{
 		RENDER_WITH_OF_BITMAP_FONT,
 		RENDER_WITH_OFXFONTSTASH,
-		RENDER_WITH_OFXFONTSTASH2
+		RENDER_WITH_OFXFONTSTASH2,
+		RENDER_WITH_OFXSLUG
 	};
 
 	FontRenderer fontRenderer = RENDER_WITH_OF_BITMAP_FONT;

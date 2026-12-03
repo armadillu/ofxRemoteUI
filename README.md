@@ -277,6 +277,12 @@ RUI_GET_INSTANCE()->drawUiWithFontStash("myFont.ttf");
 
 The same thing applies to [ofxFontStash2](https://github.com/armadillu/ofxFontStash2).
 
+To render the built-in UI and on-screen notifications with ofxSlug, add the addon to your project and define `USE_OFX_SLUG` for the whole target. Use C++20 or newer and a programmable desktop OpenGL 3.3+ renderer. After creating the window, select a font from your data directory. A monospaced font keeps the overlay's columns and indicators aligned.
+
+```cpp
+RUI_GET_INSTANCE()->drawUiWithSlug("myFont.ttf", 15.0f);
+```
+
 
 ## XML FILE FORMAT
 
