@@ -1698,13 +1698,13 @@ void ofxRemoteUIServer::updateServer(float dt){
 		#ifndef NO_RUI_WEB_INTERFACE
         if (!wsState.messages.empty()) {
             m = ofxOscMessage(wsState.messages.front());
-			remoteIP = m.getRemoteIp();
+			remoteIP = m.getRemoteHost();
             wsState.messages.pop_front();
         }else
 		#endif
 		{
             oscReceiver.getNextMessage(m);
-			remoteIP = m.getRemoteIp();
+			remoteIP = m.getRemoteHost();
             if (!readyToSend ){ // if not connected, connect to our friend so we can talk back
                 connect(remoteIP, port + 1);
             }

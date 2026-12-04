@@ -152,7 +152,7 @@ void ofxRemoteUIClient::updateAutoDiscovery(float dt){
 	while( broadcastReceiver.hasWaitingMessages() ){// check for waiting messages from client
 		ofxOscMessage m;
 		broadcastReceiver.getNextMessage(m);
-		string host = m.getRemoteIp();
+		string host = m.getRemoteHost();
 		neigbhorChange |= closebyServers.gotPing( host, m.getArgAsInt32(0)/*port*/, m.getArgAsString(1)/*computerName*/, m.getArgAsString(2)/*binaryName*/);
 		//read the broadcast sequence number
 		int broadcastSequenceNumber = m.getArgAsInt32(3);
@@ -236,7 +236,7 @@ void ofxRemoteUIClient::update(float dt){
 
 			DecodedMessage dm = decode(m);
 			RemoteUIClientCallBackArg cbArg; // to notify our "delegate"
-			string host = m.getRemoteIp();
+			string host = m.getRemoteHost();
 			cbArg.host = host;
 
 			switch (dm.action) {
