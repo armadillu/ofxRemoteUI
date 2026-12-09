@@ -116,6 +116,18 @@ void ofApp::drawBindingsPanel() {
 	if (focusBindings) { ImGui::SetNextWindowFocus(); focusBindings = false; }
 	prepareSecondaryWindow();
 	if (!ImGui::Begin("Controller bindings", &showBindings, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking)) { ImGui::End(); return; }
+#ifdef OFX_REMOTEUI_USE_SDL
+	int joystickBackend = controllers.usingSdlJoystick() ? 0 : 1;
+	ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7.f);
+	if (ImGui::Combo("Joystick backend", &joystickBackend, "SDL\0GLFW\0")) {
+		controllers.selectJoystickBackend(joystickBackend == 0);
+		controllers.preferSdlJoystick = controllers.usingSdlJoystick();
+		savePreferences();
+	}
+#endif
+	const auto joysticks = controllers.connectedJoysticks();
+	if (joysticks.empty()) ImGui::TextDisabled("No joystick detected");
+	else ImGui::TextWrapped("%s", ofJoinString(joysticks, ", ").c_str());
 	std::vector<std::string> servers;
 	for (const auto &binding : controllers.bindings) servers.push_back(binding.server);
 	if (client.isReadyToSend()) servers.push_back(bindingServer());

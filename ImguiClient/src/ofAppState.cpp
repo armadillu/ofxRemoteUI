@@ -230,6 +230,9 @@ void ofApp::savePreferences() const {
 	out << "highlightChangesSinceLoad=" << (highlightChangesSinceLoad ? 1 : 0) << '\n';
 	out << "windowOpacity=" << windowOpacity << '\n';
 	out << "scrollWheelGain=" << scrollWheelGain << '\n';
+	if (controllers.preferSdlJoystick.has_value()) {
+		out << "joystickBackend=" << (*controllers.preferSdlJoystick ? "SDL" : "GLFW") << '\n';
+	}
 	if (auto window = ofGetWindowPtr()) {
 		int x = 0, y = 0, width = 0, height = 0;
 		auto *glfwWindow = static_cast<GLFWwindow *>(window->getWindowContext());
@@ -255,6 +258,8 @@ void ofApp::loadPreferences() {
 	while (std::getline(in, option)) {
 		if (option == "highlightChangesSinceLoad=1") highlightChangesSinceLoad = true;
 		else if (option == "highlightChangesSinceLoad=0") highlightChangesSinceLoad = false;
+		else if (option == "joystickBackend=SDL") controllers.preferSdlJoystick = true;
+		else if (option == "joystickBackend=GLFW") controllers.preferSdlJoystick = false;
 		else if (option.rfind("windowOpacity=", 0) == 0) {
 			float savedOpacity;
 			std::istringstream value(option.substr(14));

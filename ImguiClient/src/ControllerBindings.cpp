@@ -8,10 +8,47 @@
 #include <stdexcept>
 #include <cctype>
 
-void ControllerBindings::setup() { load(); refreshMidi(); }
+void ControllerBindings::setup() {
+    load();
+    refreshMidi();
+    const bool hasGlfwBindings = std::any_of(bindings.begin(), bindings.end(), [](const Binding &binding) {
+        return binding.kind.starts_with("Joystick ") && !binding.device.starts_with("SDL: ");
+    });
+    selectJoystickBackend(preferSdlJoystick.value_or(!hasGlfwBindings));
+}
 
 
-void ControllerBindings::shutdown() { for (auto &p : inputs) { p->removeListener(this); p->closePort(); } inputs.clear(); }
+void ControllerBindings::shutdown() {
+    for (auto &p : inputs) { p->removeListener(this); p->closePort(); }
+    inputs.clear();
+#ifdef OFX_REMOTEUI_USE_SDL
+    sdl.exit();
+#endif
+    sdlActive = false;
+    joysticks.clear();
+}
+
+void ControllerBindings::selectJoystickBackend(bool useSdl) {
+#ifdef OFX_REMOTEUI_USE_SDL
+    if (useSdl && !sdlActive && !sdl.setup()) {
+        ofLogWarning("ControllerBindings") << "SDL joystick input unavailable. Using GLFW.";
+        useSdl = false;
+    }
+    if (!useSdl && sdlActive) sdl.exit();
+    if (sdlActive != useSdl) joysticks.clear();
+    sdlActive = useSdl;
+#endif
+    ofLogNotice("ControllerBindings") << "Joystick input: " << (sdlActive ? "SDL" : "GLFW");
+}
+
+std::vector<std::string> ControllerBindings::connectedJoysticks() const {
+    std::vector<std::string> names;
+    for (const auto &[id, state] : joysticks) {
+        const auto start = sdlActive ? 5 : 0;
+        names.push_back(state.device.substr(start, state.device.rfind(" [") - start));
+    }
+    return names;
+}
 
 
 void ControllerBindings::newMidiMessage(ofxMidiMessage &m) {
@@ -31,7 +68,91 @@ void ControllerBindings::newMidiMessage(ofxMidiMessage &m) {
     }
 
 
-void ControllerBindings::beginLearn(const std::string &param) { learning = param; axisBaseline.clear(); }
+void ControllerBindings::beginLearn(const std::string &param) {
+    learning = param;
+    for (auto &[id, state] : joysticks) state.axisBaseline.clear();
+}
+
+void ControllerBindings::readJoystick(int id, const std::string &device, std::span<const float> axes,
+                                      std::span<const unsigned char> buttons, std::vector<Input> &events) {
+    auto &state = joysticks[id];
+    if (state.device != device) {
+        state = JoystickState{};
+        state.device = device;
+        ofLogNotice("ControllerBindings") << "Joystick connected: " << device << " (" << axes.size()
+            << " axes, " << buttons.size() << " buttons)";
+    }
+    if (state.axes.size() != axes.size()) state.axes.assign(axes.begin(), axes.end());
+    if (state.buttons.size() != buttons.size()) state.buttons.assign(buttons.begin(), buttons.end());
+    const bool isLearning = !learning.empty();
+    if (isLearning && state.axisBaseline.size() != axes.size()) {
+        state.axisBaseline.assign(axes.begin(), axes.end());
+    }
+    const auto &referenceAxes = isLearning ? state.axisBaseline : state.axes;
+    const float threshold = isLearning ? .75f : .01f;
+    for (int i = 0; i < static_cast<int>(axes.size()); ++i) {
+        if (std::abs(axes[i] - referenceAxes[i]) > threshold) {
+            events.push_back({device, "Joystick Axis", 0, i, ofClamp((axes[i] + 1.f) * .5f, 0.f, 1.f), false});
+            state.axes[i] = axes[i];
+        }
+    }
+    for (int i = 0; i < static_cast<int>(buttons.size()); ++i) {
+        if (buttons[i] != state.buttons[i]) {
+            events.push_back({device, "Joystick Button", 0, i, buttons[i] ? 1.f : 0.f, true});
+            state.buttons[i] = buttons[i];
+        }
+    }
+}
+
+void ControllerBindings::pollJoysticks(std::vector<Input> &events) {
+    std::vector<int> connected;
+#ifdef OFX_REMOTEUI_USE_SDL
+    if (sdlActive) {
+        sdl.update();
+        std::vector<float> axes;
+        std::vector<unsigned char> buttons;
+        const Uint8 hatDirections[] = {SDL_HAT_UP, SDL_HAT_RIGHT, SDL_HAT_DOWN, SDL_HAT_LEFT};
+        for (int index = 0; index < sdl.size(); ++index) {
+            const auto id = sdl.instanceID(index);
+            connected.push_back(id);
+            char guid[33]{};
+            SDL_JoystickGetGUIDString(SDL_JoystickGetGUID(SDL_JoystickFromInstanceID(id)), guid, sizeof(guid));
+            const auto name = sdl.name(index);
+            const std::string device = "SDL: " + (name.empty() ? std::string("Joystick") : name) + " [" + guid + "]";
+            axes.resize(std::max(0, sdl.numRawAxes(index)));
+            const int rawButtons = std::max(0, sdl.numRawButtons(index));
+            const int hats = std::max(0, sdl.numRawHats(index));
+            buttons.resize(rawButtons + hats * 4);
+            for (int i = 0; i < static_cast<int>(axes.size()); ++i) axes[i] = sdl.rawAxis(index, i);
+            for (int i = 0; i < rawButtons; ++i) buttons[i] = sdl.rawButton(index, i);
+            for (int hat = 0; hat < hats; ++hat) {
+                for (int direction = 0; direction < 4; ++direction) {
+                    buttons[rawButtons + hat * 4 + direction] = (sdl.rawHat(index, hat) & hatDirections[direction]) != 0;
+                }
+            }
+            readJoystick(id, device, axes, buttons, events);
+        }
+    } else
+#endif
+    {
+        for (int id = GLFW_JOYSTICK_1; id <= GLFW_JOYSTICK_LAST; ++id) {
+            if (!glfwJoystickPresent(id)) continue;
+            connected.push_back(id);
+            const char *name = glfwGetJoystickName(id), *guid = glfwGetJoystickGUID(id);
+            const std::string device = std::string(name ? name : "Joystick") + " [" + (guid ? guid : "unknown") + "]";
+            int axisCount = 0, buttonCount = 0;
+            const float *axes = glfwGetJoystickAxes(id, &axisCount);
+            const unsigned char *buttons = glfwGetJoystickButtons(id, &buttonCount);
+            readJoystick(id, device, axes ? std::span(axes, axisCount) : std::span<const float>{},
+                         buttons ? std::span(buttons, buttonCount) : std::span<const unsigned char>{}, events);
+        }
+    }
+    std::erase_if(joysticks, [&connected](const auto &entry) {
+        if (std::find(connected.begin(), connected.end(), entry.first) != connected.end()) return false;
+        ofLogNotice("ControllerBindings") << "Joystick disconnected: " << entry.second.device;
+        return true;
+    });
+}
 
 
 bool ControllerBindings::importFile(const std::string &path, std::string &error) {
@@ -96,33 +217,7 @@ void ControllerBindings::update(float dt, const std::string &server, std::functi
         if (refreshTimer >= 3.f) { refreshTimer = 0; refreshMidi(); }
         std::vector<Input> events;
         { std::lock_guard<std::mutex> lock(mutex); events.swap(pending); }
-        for (int id = GLFW_JOYSTICK_1; id <= GLFW_JOYSTICK_LAST; ++id) {
-            if (!glfwJoystickPresent(id)) { axes.erase(id); buttons.erase(id); continue; }
-            const char *name = glfwGetJoystickName(id), *guid = glfwGetJoystickGUID(id);
-            std::string device = std::string(name ? name : "Joystick") + " [" + (guid ? guid : "unknown") + "]";
-            int count = 0; const float *a = glfwGetJoystickAxes(id, &count);
-			if (!a) count = 0;
-            auto &previous = axes[id];
-            if (count == 0 || !a) previous.clear();
-            else if (previous.size() != (size_t)count) previous.assign(a, a + count);
-            for (int i = 0; i < count; ++i) {
-                const std::string key = device + "/" + ofToString(i);
-                if (!learning.empty() && !axisBaseline.count(key)) axisBaseline[key] = a[i];
-                const float difference = !learning.empty() ? std::abs(a[i] - axisBaseline[key]) : std::abs(a[i] - previous[i]);
-                if (difference > (!learning.empty() ? .75f : .01f)) {
-                    events.push_back({device, "Joystick Axis", 0, i, ofClamp((a[i] + 1.f) * .5f, 0.f, 1.f), false});
-                    previous[i] = a[i];
-                }
-            }
-            int n = 0; const unsigned char *b = glfwGetJoystickButtons(id, &n);
-			if (!b) n = 0;
-            auto &old = buttons[id];
-            if (n == 0 || !b) old.clear();
-            else if (old.size() != (size_t)n) old.assign(b, b + n);
-            for (int i = 0; i < n; ++i) if (b[i] != old[i]) {
-                events.push_back({device, "Joystick Button", 0, i, b[i] == GLFW_PRESS ? 1.f : 0.f, true}); old[i] = b[i];
-            }
-        }
+        pollJoysticks(events);
         for (const auto &event : events) {
             if (!learning.empty()) {
                 if (event.button && event.value == 0) continue;

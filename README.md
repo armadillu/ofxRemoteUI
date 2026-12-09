@@ -202,6 +202,14 @@ To build it:
 
 The generated build should compile the Dear ImGui core, `imgui_demo.cpp` (used by the style editor), and the GLFW and OpenGL3 backends from `libs/imgui`. These sources are excluded from ordinary `ofxRemoteUI` addon builds to avoid conflicts with an application's own ImGui version. A standalone macOS distribution must also include the data folder; Project Generator's default app build does not bundle it automatically.
 
+### Joystick input
+
+The ImGui client's **Controller Bindings** window shows the detected joysticks. Builds with SDL support also offer a **Joystick backend** selector. SDL is the default for new setups. Existing GLFW joystick bindings keep GLFW as their default until you choose a backend. The two backends can assign different numbers to physical controls, so switch back to the original backend to use those bindings, or learn them again under the new backend.
+
+To try a controller, connect it before or after launching the client and confirm it appears in **Controller Bindings**. Connect to a RemoteUI server and click a numeric parameter label to learn an axis, or click a Boolean parameter label to learn a button. Move the axis most of its travel or press the button, then use the same control again to check that the parameter responds.
+
+For a generated standalone client, add `ofxSDLController` to the project, install SDL2 for the target architecture, and define `OFX_REMOTEUI_USE_SDL` for the whole client target. The workspace's `Projects/ofxRemoteUIClient` Xcode and Make builds already enable the addon. On macOS, install SDL2 with `brew install sdl2`. Debug and Release default to the build Mac's native architecture and use that architecture's Homebrew prefix. For a universal build, set `ARCHS="arm64 x86_64"` and provide SDL2 for both architectures. Use an SDL2 library built for your minimum supported macOS version when distributing the client. On Debian/Ubuntu, install `libsdl2-dev` for the Make build. The built client needs the linked SDL runtime at launch.
+
 
 ## Web-based Interface
 

@@ -7,6 +7,12 @@
 #include <map>
 #include <vector>
 #include <functional>
+#include <optional>
+#include <span>
+
+#ifdef OFX_REMOTEUI_USE_SDL
+#include "ofxSDLController.h"
+#endif
 
 // MIDI callbacks run on a backend thread; all binding and parameter work stays on the app thread.
 class ControllerBindings : public ofxMidiListener {
@@ -17,9 +23,13 @@ public:
     std::string learning;
     bool toggleButtons = true;
     bool colorControlsAlpha = false;
+    std::optional<bool> preferSdlJoystick;
 
     void setup();
     void shutdown();
+    void selectJoystickBackend(bool useSdl);
+    bool usingSdlJoystick() const { return sdlActive; }
+    std::vector<std::string> connectedJoysticks() const;
     void newMidiMessage(ofxMidiMessage &m) override;
     void beginLearn(const std::string &param);
     bool importFile(const std::string &path, std::string &error);
@@ -36,9 +46,19 @@ private:
     std::vector<std::string> portNames;
     std::mutex mutex;
     std::vector<Input> pending;
-    std::map<int, std::vector<float>> axes;
-    std::map<int, std::vector<unsigned char>> buttons;
-    std::map<std::string, float> axisBaseline;
+    struct JoystickState {
+        std::string device;
+        std::vector<float> axes, axisBaseline;
+        std::vector<unsigned char> buttons;
+    };
+    std::map<int, JoystickState> joysticks;
+    bool sdlActive = false;
+#ifdef OFX_REMOTEUI_USE_SDL
+    ofxSDLController sdl;
+#endif
+    void pollJoysticks(std::vector<Input> &events);
+    void readJoystick(int id, const std::string &device, std::span<const float> axes,
+                      std::span<const unsigned char> buttons, std::vector<Input> &events);
     float refreshTimer = 0;
     Binding recentlyActivated;
     float activationHighlightTime = 0.f;
