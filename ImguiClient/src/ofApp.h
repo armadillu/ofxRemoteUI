@@ -85,6 +85,9 @@ private:
 	std::string host = "127.0.0.1";
 	std::string localHostAddress;
 	int port = OFXREMOTEUI_PORT;
+	std::string lastConnectedHost;
+	int lastConnectedPort = OFXREMOTEUI_PORT;
+	bool appHadFocus = false;
 	char hostBuffer[256] = "127.0.0.1";
 	char filterBuffer[256] = "";
 	char bindingSearchBuffer[256] = "";

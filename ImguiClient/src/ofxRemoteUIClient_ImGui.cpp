@@ -174,3 +174,12 @@ void ofxRemoteUIClient_ImGui::shutdown() {
 void ofxRemoteUIClient_ImGui::setFloating(bool enabled) {
 	if (mainWindow) glfwSetWindowAttrib(mainWindow, GLFW_FLOATING, enabled ? GLFW_TRUE : GLFW_FALSE);
 }
+
+bool ofxRemoteUIClient_ImGui::hasFocus() const {
+	if (!platformBackendReady) return false;
+	for (const ImGuiViewport *viewport : ImGui::GetPlatformIO().Viewports) {
+		auto *window = static_cast<GLFWwindow *>(viewport->PlatformHandle);
+		if (window && glfwGetWindowAttrib(window, GLFW_FOCUSED)) return true;
+	}
+	return false;
+}

@@ -12,6 +12,7 @@ public:
 	void end();
 	void shutdown();
 	void setFloating(bool enabled);
+	bool hasFocus() const;
 	bool isSetup() const { return contextCreated; }
 	ImFont *getGroupHeaderFont() const { return groupHeaderFont; }
 

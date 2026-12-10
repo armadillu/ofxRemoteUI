@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstring>
 #include <fstream>
+#include <iomanip>
 #include <sstream>
 #include <stdexcept>
 #include <unordered_map>
@@ -227,6 +228,9 @@ void ofApp::savePreferences() const {
 	// Keep the retired discovery and filter slots for compatibility with existing settings.
 	out << host << '\n' << port << '\n' << true << '\n' << autoConnectToNewServers << '\n' << onlyAutoConnectToLocalHost << '\n' << continuousRefresh << '\n' << false << '\n' << alwaysOnTop << '\n' << autoScrollLog << '\n' << controllers.toggleButtons << '\n' << controllers.colorControlsAlpha << '\n' << highlightPresetDiff << '\n' << rowHeight << '\n' << windowColor[0] << ' ' << windowColor[1] << ' ' << windowColor[2] << '\n';
 	out << columnBaseWidth << '\n';
+	if (!lastConnectedHost.empty()) {
+		out << "lastConnectedServer=" << std::quoted(lastConnectedHost) << ' ' << lastConnectedPort << '\n';
+	}
 	out << "highlightChangesSinceLoad=" << (highlightChangesSinceLoad ? 1 : 0) << '\n';
 	out << "windowOpacity=" << windowOpacity << '\n';
 	out << "scrollWheelGain=" << scrollWheelGain << '\n';
@@ -260,6 +264,15 @@ void ofApp::loadPreferences() {
 		else if (option == "highlightChangesSinceLoad=0") highlightChangesSinceLoad = false;
 		else if (option == "joystickBackend=SDL") controllers.preferSdlJoystick = true;
 		else if (option == "joystickBackend=GLFW") controllers.preferSdlJoystick = false;
+		else if (option.starts_with("lastConnectedServer=")) {
+			std::istringstream value(option.substr(sizeof("lastConnectedServer=") - 1));
+			std::string savedHost;
+			int savedPort;
+			if (value >> std::quoted(savedHost) >> savedPort && !savedHost.empty() && savedPort >= 1000 && savedPort <= 65534) {
+				lastConnectedHost = std::move(savedHost);
+				lastConnectedPort = savedPort;
+			}
+		}
 		else if (option.rfind("windowOpacity=", 0) == 0) {
 			float savedOpacity;
 			std::istringstream value(option.substr(14));

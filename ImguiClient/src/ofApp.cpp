@@ -115,6 +115,7 @@ void ofApp::setup() {
 		}
 	});
 	#endif
+	appHadFocus = gui.hasFocus();
 	connectTo(host, port);
 }
 
@@ -156,6 +157,15 @@ void ofApp::update() {
 			appendLog("Connection lost");
 		}
 	}
+	const bool appFocused = gui.hasFocus();
+	if (appFocused && !appHadFocus) {
+		invalidateView();
+		if (!client.isReadyToSend() && !lastConnectedHost.empty()) {
+			ofLogNotice("ofxRemoteUIClient") << "Reconnecting on focus to " << lastConnectedHost << ":" << lastConnectedPort;
+			connectTo(lastConnectedHost, lastConnectedPort);
+		}
+	}
+	appHadFocus = appFocused;
 	client.updateAutoDiscovery(dt);
 	if (continuousRefresh && client.ready()) {
 		continuousRefreshTimer += dt;
@@ -424,7 +434,12 @@ void ofApp::onClientEvent(const RemoteUIClientCallBackArg &arg) {
 	std::ostringstream line;
 	line << (arg.host.empty() ? host : arg.host) << ":" << port << " ";
 	switch (arg.action) {
-		case SERVER_CONNECTED: status = "Connected"; line << "Connected"; break;
+		case SERVER_CONNECTED:
+			lastConnectedHost = host;
+			lastConnectedPort = port;
+			status = "Connected";
+			line << "Connected";
+			break;
 		case SERVER_DISCONNECTED: clearConnectionView(); status = "Disconnected"; line << "Disconnected"; break;
 		case SERVER_SENT_FULL_PARAMS_UPDATE:
 			if (!receivedFullSync) captureChangeBaseline();

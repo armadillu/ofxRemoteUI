@@ -202,6 +202,8 @@ To build it:
 
 The generated build should compile the Dear ImGui core, `imgui_demo.cpp` (used by the style editor), and the GLFW and OpenGL3 backends from `libs/imgui`. These sources are excluded from ordinary `ofxRemoteUI` addon builds to avoid conflicts with an application's own ImGui version. A standalone macOS distribution must also include the data folder; Project Generator's default app build does not bundle it automatically.
 
+When the disconnected client regains focus, it tries the last server that successfully connected. The client remembers that server across launches and leaves any connection attempt already in progress running.
+
 ### Joystick input
 
 The ImGui client's **Controller Bindings** window shows the detected joysticks. Builds with SDL support also offer a **Joystick backend** selector. SDL is the default for new setups. Existing GLFW joystick bindings keep GLFW as their default until you choose a backend. The two backends can assign different numbers to physical controls, so switch back to the original backend to use those bindings, or learn them again under the new backend.
