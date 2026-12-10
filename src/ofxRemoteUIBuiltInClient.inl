@@ -387,10 +387,10 @@ void ofxRemoteUIBuiltInClient::drawOverlay(const View &view, int screenW, int sc
 					if(view.selectedItem == i){
 						ofSetColor(textBlinkC);
 						switch (view.selectedColorComp) {
-							case 0: drawString(" ………", x + valOffset, y + 4); break;
-							case 1: drawString("     ………", x + valOffset, y + 4); break;
-							case 2: drawString("         ………", x + valOffset, y + 4); break;
-							case 3: drawString("             ………", x + valOffset, y + 4); break;
+							case 0: drawString(" ___", x + valOffset, y + 4); break;
+							case 1: drawString("     ___", x + valOffset, y + 4); break;
+							case 2: drawString("         ___", x + valOffset, y + 4); break;
+							case 3: drawString("             ___", x + valOffset, y + 4); break;
 						}
 					}
 					ofPopStyle();
