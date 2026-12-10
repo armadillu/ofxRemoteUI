@@ -312,6 +312,7 @@ void ofApp::updateViewInteraction() {
 	for (int key = ImGuiKey_Tab; !interacting && key < ImGuiKey_MouseLeft; ++key) interacting = ImGui::IsKeyDown(static_cast<ImGuiKey>(key));
 	if (interacting) lastActivity = std::chrono::steady_clock::now();
 	if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+		if (!activeMouseSlider.empty()) client.sendSliderReleased(activeMouseSlider);
 		activeMouseSlider.clear();
 		relativeSliderTracking = false;
 	}

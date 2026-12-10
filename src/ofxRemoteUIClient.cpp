@@ -90,6 +90,7 @@ vector<Neighbor> ofxRemoteUIClient::getNeighbors(){
 
 
 void ofxRemoteUIClient::disconnect(){
+	serverSupportsSliderRelease = false;
 	syncInProgress = false;
 	syncCompleted = false;
 	syncRequestPending = false;
@@ -112,6 +113,7 @@ void ofxRemoteUIClient::disconnect(){
 void ofxRemoteUIClient::connect(){
 	OSC_CHECK;
 	if(!readyToSend){
+		serverSupportsSliderRelease = false;
 		helloPending = true;
 		helloWarningTimer = 0.f;
 		helloRetries = 0;
@@ -152,22 +154,23 @@ void ofxRemoteUIClient::updateAutoDiscovery(float dt){
 	while( broadcastReceiver.hasWaitingMessages() ){// check for waiting messages from client
 		ofxOscMessage m;
 		broadcastReceiver.getNextMessage(m);
-		string host = m.getRemoteHost();
-		neigbhorChange |= closebyServers.gotPing( host, m.getArgAsInt32(0)/*port*/, m.getArgAsString(1)/*computerName*/, m.getArgAsString(2)/*binaryName*/);
-		//read the broadcast sequence number
-		int broadcastSequenceNumber = m.getArgAsInt32(3);
-		neighborJustLaunched = (broadcastSequenceNumber == 0); //keep track of just launched apps
-		if(neighborJustLaunched){
-			if(callBack != NULL){
-				RemoteUIClientCallBackArg cbArg; // to notify our "delegate"
-				cbArg.action = NEIGHBOR_JUST_LAUNCHED_SERVER;
-				cbArg.host = host;
-				cbArg.port = m.getArgAsInt32(0);
-				callBack(cbArg);
+		//only accept known RUI Address 
+		if(m.getAddress() == "ServerBroadcast" || m.getAddress() == "ofxRemoteUI"){
+			string host = m.getRemoteHost();
+			neigbhorChange |= closebyServers.gotPing( host, m.getArgAsInt32(0)/*port*/, m.getArgAsString(1)/*computerName*/, m.getArgAsString(2)/*binaryName*/);
+			//read the broadcast sequence number
+			int broadcastSequenceNumber = m.getArgAsInt32(3);
+			neighborJustLaunched = (broadcastSequenceNumber == 0); //keep track of just launched apps
+			if(neighborJustLaunched){
+				if(callBack != NULL){
+					RemoteUIClientCallBackArg cbArg; // to notify our "delegate"
+					cbArg.action = NEIGHBOR_JUST_LAUNCHED_SERVER;
+					cbArg.host = host;
+					cbArg.port = m.getArgAsInt32(0);
+					callBack(cbArg);
+				}
 			}
 		}
-		//cout << "got broadcast message from " << host << ":" << m.getArgAsInt32(0) ;
-		//closebyServers.print();
 	}
 
 	neigbhorChange |= closebyServers.update(dt);
@@ -264,6 +267,13 @@ void ofxRemoteUIClient::update(float dt){
 				case HELO_ACTION:{ //server says hi back, we ask for a big update
 					if (!helloPending) break; // Ignore delayed replies to earlier /HELO retries.
 					helloPending = false;
+					serverSupportsSliderRelease = false;
+					// lets see if the server supports SLDR
+					for (int i = 0; i < m.getNumArgs(); ++i){
+						if (m.getArgType(i) == OFXOSC_TYPE_STRING && m.getArgAsString(i) == "SLDR"){
+							serverSupportsSliderRelease = true;
+						}
+					}
 					disconnectStrikes = OFXREMOTEUI_DISCONNECTION_STRIKES;
 					RLOG_NOTICE << "Received /HELO from " << host << ":" << port;
 					requestCompleteUpdate();
@@ -728,6 +738,14 @@ void ofxRemoteUIClient::sendTrackedParamUpdate(const string &paramName){
 	}else{
 		RLOG_ERROR << "sendTrackedParamUpdate >> param '" + paramName + "' not found!" ;
 	}
+}
+
+void ofxRemoteUIClient::sendSliderReleased(const std::string &paramName){
+	if (!readyToSend || !serverSupportsSliderRelease || paramName.empty()) return;
+	ofxOscMessage m;
+	m.setAddress("/SLDR");
+	m.addStringArg(paramName);
+	sendMessage(m);
 }
 
 void ofxRemoteUIClient::sendMessage(const ofxOscMessage & m){

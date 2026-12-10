@@ -970,6 +970,10 @@ void ofxRemoteUIServer::pushParamsToClient(){
 
 string ofxRemoteUIServer::getFinalPath(const string & p){
 
+	#ifdef OF_AVAILABLE
+	if (ofFilePath::isAbsolute(p)) return p;
+	#endif
+
 	if(directoryPrefix.size()){
 		stringstream ss;
 		ss << directoryPrefix << "/" << p;
@@ -1642,7 +1646,7 @@ void ofxRemoteUIServer::handleBroadcast(){
 			broadcastTime = 0.0f;
 
 			ofxOscMessage m;
-			m.setAddress("/ServerBroadcast");
+			m.setAddress("/ofxRemoteUI");
 			m.addIntArg(port); //0
 			m.addStringArg(computerName); //1
 			m.addStringArg(binaryName);	//2
@@ -1801,6 +1805,21 @@ void ofxRemoteUIServer::updateServer(float dt){
 				}
 				break;
 
+			case SLIDER_RELEASED_ACTION: {
+				if (m.getNumArgs() != 1 || m.getArgType(0) != OFXOSC_TYPE_STRING) break;
+				const std::string name = m.getArgAsString(0);
+				auto it = params.find(name);
+				if (it == params.end() || (it->second.type != REMOTEUI_PARAM_FLOAT && it->second.type != REMOTEUI_PARAM_INT)) break;
+				cbArg.action = CLIENT_RELEASED_SLIDER;
+				cbArg.paramName = name;
+				cbArg.param = it->second;
+				cbArg.group = it->second.group;
+				if (callBack) callBack(cbArg);
+				#ifdef OF_AVAILABLE
+				ofNotifyEvent(clientAction, cbArg, this);
+				#endif
+			} break;
+
 			case CIAO_ACTION:{
 				syncAwaitingAck = false;
 				sendCIAO(); //TODO !!!!!!!! this was only sent when !ws
@@ -1817,7 +1836,6 @@ void ofxRemoteUIServer::updateServer(float dt){
 
 			case TEST_ACTION: // we got a request from client, lets bounce back asap.
 				sendTEST();
-				//if(verbose)RLOG_VERBOSE << "ofxRemoteUIServer: " << remoteIP << " says TEST!" ;
 				break;
 
 			case PRESET_LIST_ACTION: //client wants us to send a list of all available presets

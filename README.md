@@ -228,6 +228,12 @@ The web client has completely been developed by [@jackosx](http://github.com/jac
 Note that this interface is not very tested. Don't use several clients at the same time, only one will be allowed to connect. Web client connection/disconnection doesnt seem very realiable at the moment, but should be ok for a quick edit. You can completely disable the web interface by defining the preprocessor macro "NO_RUI_WEB_INTERFACE" in your project. 
 
 
+## Slider release events
+
+The ImGui client sends an optional release notification when a mouse drag of a numeric slider ends. In a server callback or `RUI_GET_OF_EVENT()` listener, handle `CLIENT_RELEASED_SLIDER`; `paramName` identifies the parameter and `param` holds its last received value. Applications can use this to implement a spring-centered control, for example by restoring its value and pushing the change to the client after the callback. Ordinary sliders retain their values. Keyboard, MIDI, web, native macOS and built-in client interactions do not currently send this event.
+
+Peers advertise support with the optional `SLDR` string in `/HELO`; the ImGui client sends `/SLDR` with the parameter name as one OSC string only to servers that advertise it. The message carries no value and is delivered over OSC, so it is not guaranteed to arrive. Applications that need stronger delivery guarantees should provide a recovery mechanism.
+
 ## OSC Query and Vezér
 
 On macOS, ofxRemoteUI can advertise an OSC Query server so applications such as [Vezér](https://imimot.com/blog/vezer-1-7-released/) can discover the parameters shared by your app and create OSC tracks for them. The server publishes a JSON description of the current parameters, grouped as in RemoteUI, including their OSC addresses, types and available ranges. It supports floats, integers, enums, booleans, colors and strings. The exact track types supported depend on the client.

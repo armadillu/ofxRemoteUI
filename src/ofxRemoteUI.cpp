@@ -136,6 +136,7 @@ DecodedMessage ofxRemoteUI::decode(const ofxOscMessage & m) const{
 		if (action == "HELO") dm.action = HELO_ACTION;
 		else if (action == "REQU") dm.action = REQUEST_ACTION;
 		else if (action == "SEND") dm.action = SEND_PARAM_ACTION;
+		else if (action == "SLDR") dm.action = SLIDER_RELEASED_ACTION;
 		else if (action == "WATC") dm.action = WATCH_SET_ACTION;
 		else if (action == "WATL") dm.action = WATCH_LIST_ACTION;
 		else if (action == "WCLR") dm.action = WATCH_CLEAR_ACTION;
@@ -959,6 +960,7 @@ void ofxRemoteUI::sendDELP(const std::string &presetName, bool confirm){
 void ofxRemoteUI::sendHELLO(){
 	ofxOscMessage m;
 	m.setAddress("/HELO");
+	m.addStringArg("SLDR");
 	sendMessage(m);
 }
 

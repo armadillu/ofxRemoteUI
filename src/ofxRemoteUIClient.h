@@ -70,6 +70,9 @@ public:
 	//and send it to the server (will take actual value from the supplied pointer in trackParam())
 	void sendTrackedParamUpdate(const std::string &paramName);
 
+	// Notify a supporting server that a numeric slider drag ended.
+	void sendSliderReleased(const std::string &paramName);
+
 	//send an "untracked" param, manually
 	void sendUntrackedParamUpdate(const RemoteUIParam &p, const std::string &paramName) override;
 	void markParamModifiedNow(const std::string &paramName);
@@ -95,6 +98,7 @@ public:
 	bool isSetup();
 
 private:
+	bool serverSupportsSliderRelease = false;
 	void acknowledgeSyncParam(int token, const std::string &name);
 	bool helloPending = false;
 	float helloWarningTimer = 0.f;

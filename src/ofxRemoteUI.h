@@ -138,6 +138,12 @@ namespace ofxRemoteUISyncSettings {
  // client updates a param
  CLIENT:	/SEND *** PARAM_NAME val (*** Type)		//client sends a var change to server, where *** is FLT, INT, BOL, etc
 
+ // Optional notification after a client finishes dragging a numeric slider.
+ // /HELO optionally advertises "SLDR" as an OSC string. Clients send /SLDR only
+ // after the server advertises it; older clients simply never send it.
+ CLIENT: /SLDR PARAM_NAME                     // OSC string name; does not change the value
+ // A server exposes CLIENT_RELEASED_SLIDER to callbacks / OF events for known numeric params.
+
  // watch a parameter on the server's screen
  CLIENT: /WATC PARAM_NAME WATCHED             // OSC string name, int32: 1 = watch, 0 = unwatch
  SERVER: /WATL [PARAM_NAME ...]                // complete authoritative list, each name an OSC string

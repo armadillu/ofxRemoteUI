@@ -695,6 +695,7 @@ void ofApp::drawParameter(const std::string &name) {
 			relativeSliderTracking = startRelative;
 		}
 		if (ImGui::IsItemDeactivated() && activeMouseSlider == name) {
+			client.sendSliderReleased(name);
 			activeMouseSlider.clear();
 			relativeSliderTracking = false;
 		}
