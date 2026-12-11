@@ -155,7 +155,7 @@ void ofxRemoteUIClient::updateAutoDiscovery(float dt){
 		ofxOscMessage m;
 		broadcastReceiver.getNextMessage(m);
 		//only accept known RUI Address 
-		if(m.getAddress() == "ServerBroadcast" || m.getAddress() == "ofxRemoteUI"){
+		if(m.getAddress() == "/ServerBroadcast" || m.getAddress() == "/ofxRemoteUI"){
 			string host = m.getRemoteHost();
 			neigbhorChange |= closebyServers.gotPing( host, m.getArgAsInt32(0)/*port*/, m.getArgAsString(1)/*computerName*/, m.getArgAsString(2)/*binaryName*/);
 			//read the broadcast sequence number
