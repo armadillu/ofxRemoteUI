@@ -72,7 +72,93 @@ void ofApp::applyControllerInput(const std::string &name, const ControllerBindin
 		}
 	}
 	invalidateView();
-	sendEditedParam(name, p);
+	sendParameterValue(name, p);
+}
+
+void ofApp::recordEdit(Edit edit) {
+	if (edit.empty()) return;
+	redoStack.clear();
+	if (undoStack.size() == historyLimit) undoStack.pop_front();
+	undoStack.push_back(std::move(edit));
+}
+
+void ofApp::sendEditedParam(const std::string &name, const RemoteUIParam &param) {
+	const auto before = client.getParamForName(name);
+	if (!sameParameterValue(before, param)) {
+		const bool dragging = ImGui::IsMouseDown(ImGuiMouseButton_Left) &&
+			(param.type == REMOTEUI_PARAM_FLOAT || param.type == REMOTEUI_PARAM_INT || param.type == REMOTEUI_PARAM_COLOR);
+		if (dragging) {
+			if (dragEdit && dragEdit->name == name && sameParameterValue(dragEdit->after, before))
+				dragEdit->after = param;
+			else dragEdit = Change{name, before, param};
+		} else {
+			recordEdit({{name, before, param}});
+		}
+	}
+	sendParameterValue(name, param);
+}
+
+bool ofApp::canReplay() {
+	return client.isReadyToSend() && receivedFullSync && !client.isSyncingParameters() &&
+		!presetReplyPending && !continuousRefresh && !ImGui::GetIO().WantTextInput && !dragEdit;
+}
+
+static bool matchesHistoryValue(const RemoteUIParam &current, const RemoteUIParam &expected) {
+	return current.type == expected.type && current.isEqualTo(expected) &&
+		(current.type != REMOTEUI_PARAM_ENUM || current.enumList == expected.enumList);
+}
+
+void ofApp::drawParameterHistoryItem(const std::string &name, const RemoteUIParam &current, bool redo) {
+	auto &stack = redo ? redoStack : undoStack;
+	const char *label = redo ? "Redo this parameter" : "Undo this parameter";
+	// Search only while the menu is open. A grouped edit keeps its other changes in place.
+	for (size_t i = stack.size(); i > 0; --i) {
+		auto &edit = stack[i - 1];
+		auto match = std::find_if(edit.begin(), edit.end(), [&](const Change &change) { return change.name == name; });
+		if (match == edit.end()) continue;
+		const bool matches = matchesHistoryValue(current, redo ? match->before : match->after);
+		if (ImGui::MenuItem(label, nullptr, false, matches && canReplay())) {
+			Edit single{*match};
+			edit.erase(match);
+			if (edit.empty()) stack.erase(stack.begin() + (i - 1));
+			applyHistoryEdit(redo, std::move(single));
+		} else if (!matches && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+			ImGui::SetTooltip("The current value no longer matches this edit.");
+		}
+		return;
+	}
+	ImGui::MenuItem(label, nullptr, false, false);
+}
+
+void ofApp::replayEdit(bool redo) {
+	auto &from = redo ? redoStack : undoStack;
+	if (!canReplay() || from.empty()) return;
+	Edit edit = std::move(from.back());
+	from.pop_back();
+	applyHistoryEdit(redo, std::move(edit));
+}
+
+void ofApp::applyHistoryEdit(bool redo, Edit edit) {
+	auto &to = redo ? undoStack : redoStack;
+	Edit applied;
+	for (const auto &change : edit) {
+		if (!client.paramExistsForName(change.name)) continue;
+		auto current = client.getParamForName(change.name);
+		const auto &expected = redo ? change.before : change.after;
+		const auto &target = redo ? change.after : change.before;
+		// Avoid overwriting a newer value or a redefined control.
+		if (!matchesHistoryValue(current, expected) || !copyParameterValue(current, target)) continue;
+		sendParameterValue(change.name, current);
+		applied.push_back(change);
+		diffParams.erase(change.name);
+	}
+	appendLog(std::string(redo ? "Redo" : "Undo") + " sent " + ofToString(applied.size()) +
+		" changes, skipped " + ofToString(edit.size() - applied.size()));
+	if (!applied.empty()) {
+		if (to.size() == historyLimit) to.pop_front();
+		to.push_back(std::move(applied));
+	}
+	invalidateView();
 }
 
 void ofApp::useSlot(int index) {
@@ -92,7 +178,8 @@ void ofApp::useSlot(int index) {
 	diffParams.clear();
 	missingPresetParams.clear();
 	missingPresetWarningUntil = 0.f;
-	int skipped = 0, changed = 0;
+	Edit edit;
+	int skipped = 0;
 	for (const auto &[name, saved] : slot.params) {
 		if (!client.paramExistsForName(name)) {
 			++skipped;
@@ -109,22 +196,37 @@ void ofApp::useSlot(int index) {
 			continue;
 		}
 		if (sameParameterValue(current, saved)) continue;
+		const auto before = current;
 		if (!copyParameterValue(current, saved)) {
 			++skipped;
 			continue;
 		}
-		sendEditedParam(name, current);
+		edit.push_back({name, before, current});
+		sendParameterValue(name, current);
 		if (highlightPresetDiff) diffParams.insert(name);
-		++changed;
 	}
 	diffHighlightUntil = diffParams.empty() ? 0.f : ofGetElapsedTimef() + presetDiffHighlightDurationSeconds();
-	appendLog(label + " sent " + ofToString(changed) + " changes, skipped " + ofToString(skipped));
+	appendLog(label + " sent " + ofToString(edit.size()) + " changes, skipped " + ofToString(skipped));
+	recordEdit(std::move(edit));
 }
 
-void ofApp::rememberCurrentValuesForDiff() {
+void ofApp::beginRemoteEdit(const std::string &group) {
 	previousParams.clear();
-	for (const auto &n : client.getAllParamNamesList()) previousParams.emplace(n, client.getParamForName(n));
+	for (const auto &name : client.getAllParamNamesList()) {
+		const auto param = client.getParamForName(name);
+		if (param.type != REMOTEUI_PARAM_SPACER && (group.empty() || param.group == group))
+			previousParams.emplace(name, param);
+	}
 	diffParams.clear();
+	presetReplyPending = true;
+}
+
+void ofApp::restoreValues(bool defaults) {
+	beginRemoteEdit();
+	selectedPreset.clear();
+	groupPresetSelection.clear();
+	if (defaults) client.restoreAllParamsToDefaultValues();
+	else client.restoreAllParamsToInitialXML();
 }
 
 void ofApp::captureChangeBaseline() {
@@ -143,20 +245,24 @@ void ofApp::updateChangedParameter(const std::string &name) {
 	else changedSinceLoad.erase(name);
 }
 
-void ofApp::applyPreset(const std::string &name) { missingPresetParams.clear(); missingPresetWarningUntil = 0.f; rememberCurrentValuesForDiff(); selectedPreset = name; groupPresetSelection.clear(); presetReplyPending = true; client.setPreset(name); }
-void ofApp::applyGroupPreset(const std::string &name, const std::string &group) { missingPresetParams.clear(); missingPresetWarningUntil = 0.f; rememberCurrentValuesForDiff(); selectedPreset.clear(); groupPresetSelection[group] = name; presetReplyPending = true; client.setGroupPreset(name, group); }
+void ofApp::applyPreset(const std::string &name) { missingPresetParams.clear(); missingPresetWarningUntil = 0.f; beginRemoteEdit(); selectedPreset = name; groupPresetSelection.clear(); client.setPreset(name); }
+void ofApp::applyGroupPreset(const std::string &name, const std::string &group) { missingPresetParams.clear(); missingPresetWarningUntil = 0.f; beginRemoteEdit(group); selectedPreset.clear(); groupPresetSelection[group] = name; client.setGroupPreset(name, group); }
 void ofApp::applyClipboardValues(const std::string &values, bool highlightChanges) {
 	std::unordered_map<std::string, RemoteUIParam> before;
 	for (const auto &name : client.getAllParamNamesList()) before.emplace(name, client.getParamForName(name));
 	client.setValuesFromString(values);
+	Edit edit;
 	if (highlightChanges) diffParams.clear();
 	for (const auto &entry : before) if (entry.second.type != REMOTEUI_PARAM_SPACER && client.paramExistsForName(entry.first)) {
 		const auto current = client.getParamForName(entry.first);
-		if (!current.isEqualTo(entry.second)) {
+		if (!sameParameterValue(current, entry.second)) {
+			edit.push_back({entry.first, entry.second, current});
+			updateChangedParameter(entry.first);
 			groupPresetSelection[current.group].clear(); selectedPreset.clear();
 			if (highlightChanges && highlightPresetDiff) diffParams.insert(entry.first);
 		}
 	}
+	recordEdit(std::move(edit));
 	if (highlightChanges) diffHighlightUntil = diffParams.empty() ? 0.f : ofGetElapsedTimef() + presetDiffHighlightDurationSeconds();
 	else appendLog("Applied values from clipboard");
 }

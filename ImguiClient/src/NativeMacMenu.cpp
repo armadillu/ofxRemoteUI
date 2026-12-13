@@ -125,6 +125,9 @@ bool setup(Action handler) {
     id remote = makeMenu("ofxRemoteUI", 1, mainMenu);
     add(remote, "Connect", Connect, "k");
     separator(remote);
+    add(remote, "Undo Parameter Edit", Undo, "z");
+    add(remote, "Redo Parameter Edit", Redo, "z", true);
+    separator(remote);
     add(remote, "Refresh Parameters", Refresh, "s", true);
     add(remote, "Save Current Values to Server", Save, "s");
     add(remote, "Restore Launch Values", RestoreLaunch, "r");
@@ -171,9 +174,11 @@ bool setup(Action handler) {
     }
     return true;
 }
-void update(bool connected, bool activity, bool serverLog, bool preferences, bool bindings, bool highlightChanged) {
+void update(bool connected, bool activity, bool serverLog, bool preferences, bool bindings, bool highlightChanged, bool canUndo, bool canRedo) {
     if (!target) return;
     for (int i = Refresh; i <= RestoreDefaults; ++i) send<void>(items[i], "setEnabled:", connected);
+    send<void>(items[Undo], "setEnabled:", canUndo);
+    send<void>(items[Redo], "setEnabled:", canRedo);
     send<void>(items[CopyValues], "setEnabled:", connected);
     send<void>(items[PasteValues], "setEnabled:", connected);
     send<void>(items[BlinkMidi], "setEnabled:", connected);

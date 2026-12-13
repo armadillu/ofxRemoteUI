@@ -86,10 +86,12 @@ void ofApp::setup() {
 		invalidateView();
 		switch (command) {
 			case NativeMacMenu::Connect: connectTo(hostBuffer, portBuffer); break;
+			case NativeMacMenu::Undo: replayEdit(false); break;
+			case NativeMacMenu::Redo: replayEdit(true); break;
 			case NativeMacMenu::Refresh: client.requestCompleteUpdate(); break;
 			case NativeMacMenu::Save: client.saveCurrentStateToDefaultXML(); break;
-			case NativeMacMenu::RestoreLaunch: client.restoreAllParamsToInitialXML(); break;
-			case NativeMacMenu::RestoreDefaults: client.restoreAllParamsToDefaultValues(); break;
+			case NativeMacMenu::RestoreLaunch: restoreValues(false); break;
+			case NativeMacMenu::RestoreDefaults: restoreValues(true); break;
 			case NativeMacMenu::OpenLocal: choosePresetFile(); break;
 			case NativeMacMenu::CopyValues: glfwSetClipboardString(glfwGetCurrentContext(), client.getValuesAsString().c_str()); break;
 			case NativeMacMenu::PasteValues: { const char *v = glfwGetClipboardString(glfwGetCurrentContext()); if (v) applyClipboardValues(v); break; }
@@ -178,7 +180,9 @@ void ofApp::update() {
 		return client.isReadyToSend() && client.paramExistsForName(name) && (!event.button || client.getParamForName(name).type == REMOTEUI_PARAM_BOOL);
 	});
 	#ifdef TARGET_OSX
-	NativeMacMenu::update(client.isReadyToSend(), showLogPanel, showServerLogPanel, showSettings, showBindings, highlightChangesSinceLoad);
+	const bool historyEnabled = canReplay();
+	NativeMacMenu::update(client.isReadyToSend(), showLogPanel, showServerLogPanel, showSettings, showBindings, highlightChangesSinceLoad,
+		historyEnabled && !undoStack.empty(), historyEnabled && !redoStack.empty());
 	#endif
 	using Clock = std::chrono::steady_clock;
 	const auto now = Clock::now();
@@ -198,11 +202,14 @@ void ofApp::drawMenuBar() {
 	#ifndef TARGET_OSX
 	const bool menuConnected = client.isReadyToSend();
 	const ImGuiInputFlags menuShortcutFlags = ImGuiInputFlags_RouteGlobal;
+	const bool historyEnabled = canReplay();
+	if (historyEnabled && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Z, menuShortcutFlags)) replayEdit(false);
+	if (historyEnabled && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Z, menuShortcutFlags)) replayEdit(true);
 	if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_K, menuShortcutFlags)) connectTo(hostBuffer, portBuffer);
 	if (menuConnected && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_S, menuShortcutFlags)) client.requestCompleteUpdate();
 	if (menuConnected && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_S, menuShortcutFlags)) client.saveCurrentStateToDefaultXML();
-	if (menuConnected && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_R, menuShortcutFlags)) client.restoreAllParamsToInitialXML();
-	if (menuConnected && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_R, menuShortcutFlags)) client.restoreAllParamsToDefaultValues();
+	if (menuConnected && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_R, menuShortcutFlags)) restoreValues(false);
+	if (menuConnected && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_R, menuShortcutFlags)) restoreValues(true);
 	if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_O, menuShortcutFlags)) choosePresetFile();
 	if (menuConnected && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_C, menuShortcutFlags)) glfwSetClipboardString(glfwGetCurrentContext(), client.getValuesAsString().c_str());
 	if (menuConnected && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_V, menuShortcutFlags)) { const char *v = glfwGetClipboardString(glfwGetCurrentContext()); if (v) applyClipboardValues(v); }
@@ -234,10 +241,13 @@ void ofApp::drawMenuBar() {
 		if (ImGui::BeginMenu("RemoteUI")) {
 			if (ImGui::MenuItem("Connect", "Ctrl+K")) connectTo(hostBuffer, portBuffer);
 			ImGui::Separator();
+			if (ImGui::MenuItem("Undo Parameter Edit", "Ctrl+Z", false, historyEnabled && !undoStack.empty())) replayEdit(false);
+			if (ImGui::MenuItem("Redo Parameter Edit", "Ctrl+Shift+Z", false, historyEnabled && !redoStack.empty())) replayEdit(true);
+			ImGui::Separator();
 			if (ImGui::MenuItem("Refresh Parameters", "Ctrl+Shift+S", false, menuConnected)) client.requestCompleteUpdate();
 			if (ImGui::MenuItem("Save Current Values to Server", "Ctrl+S", false, menuConnected)) client.saveCurrentStateToDefaultXML();
-			if (ImGui::MenuItem("Restore Launch Values", "Ctrl+R", false, menuConnected)) client.restoreAllParamsToInitialXML();
-			if (ImGui::MenuItem("Restore Code Defaults", "Ctrl+Shift+R", false, menuConnected)) client.restoreAllParamsToDefaultValues();
+			if (ImGui::MenuItem("Restore Launch Values", "Ctrl+R", false, menuConnected)) restoreValues(false);
+			if (ImGui::MenuItem("Restore Code Defaults", "Ctrl+Shift+R", false, menuConnected)) restoreValues(true);
 			ImGui::Separator();
 			if (ImGui::MenuItem("Copy Parameter Values", "Ctrl+Shift+C", false, menuConnected)) glfwSetClipboardString(glfwGetCurrentContext(), client.getValuesAsString().c_str());
 			if (ImGui::MenuItem("Paste Parameter Values", "Ctrl+Shift+V", false, menuConnected)) { const char *v = glfwGetClipboardString(glfwGetCurrentContext()); if (v) applyClipboardValues(v); }
@@ -309,6 +319,10 @@ void ofApp::updateViewInteraction() {
 	for (int key = ImGuiKey_Tab; !interacting && key < ImGuiKey_MouseLeft; ++key) interacting = ImGui::IsKeyDown(static_cast<ImGuiKey>(key));
 	if (interacting) lastActivity = std::chrono::steady_clock::now();
 	if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+		if (dragEdit) {
+			if (!sameParameterValue(dragEdit->before, dragEdit->after)) recordEdit({*dragEdit});
+			dragEdit.reset();
+		}
 		if (!activeMouseSlider.empty()) client.sendSliderReleased(activeMouseSlider);
 		activeMouseSlider.clear();
 		relativeSliderTracking = false;
@@ -444,7 +458,11 @@ void ofApp::onClientEvent(const RemoteUIClientCallBackArg &arg) {
 			status = "Connected";
 			line << "Connected";
 			break;
-		case SERVER_DISCONNECTED: clearConnectionView(); status = "Disconnected"; line << "Disconnected"; break;
+		case SERVER_DISCONNECTED:
+			clearConnectionView();
+			status = "Disconnected";
+			line << "Disconnected";
+			break;
 		case SERVER_SENT_FULL_PARAMS_UPDATE:
 			if (!receivedFullSync) captureChangeBaseline();
 			receivedFullSync = true;
@@ -455,7 +473,16 @@ void ofApp::onClientEvent(const RemoteUIClientCallBackArg &arg) {
 			status = lastSyncCount == 0 ? "Connected · sync completed with zero parameters" : "Connected";
 			if (presetReplyPending) {
 				diffParams.clear();
-				if (highlightPresetDiff) for (const auto &kv : previousParams) if (client.paramExistsForName(kv.first) && !client.getParamForName(kv.first).isEqualTo(kv.second)) diffParams.insert(kv.first);
+				Edit edit;
+				for (const auto &[name, before] : previousParams) {
+					if (!client.paramExistsForName(name)) continue;
+					const auto after = client.getParamForName(name);
+					if (before.type != after.type || sameParameterValue(before, after)) continue;
+					edit.push_back({name, before, after});
+					if (highlightPresetDiff) diffParams.insert(name);
+				}
+				recordEdit(std::move(edit));
+				previousParams.clear();
 				diffHighlightUntil = ofGetElapsedTimef() + presetDiffHighlightDurationSeconds();
 				presetReplyPending = false;
 			}
@@ -536,6 +563,11 @@ void ofApp::disconnectFromServer() {
 }
 
 void ofApp::clearConnectionView() {
+	undoStack.clear();
+	redoStack.clear();
+	dragEdit.reset();
+	activeMouseSlider.clear();
+	relativeSliderTracking = false;
 	controllers.learning.clear();
 	receivedFullSync = false;
 	lastSyncCount = 0;

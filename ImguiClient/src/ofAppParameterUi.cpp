@@ -460,7 +460,7 @@ size_t ofApp::drawParameterPanel() {
 	ImDrawList *indicatorDrawList = ImGui::GetWindowDrawList();
 	const float indicatorRadius = ImGui::GetFrameHeight() * .25f;
 	indicatorDrawList->AddCircleFilled(indicatorCenter, indicatorRadius,
-		ImGui::GetColorU32(statusColor, connected || connecting ? .45f : .10f));
+		ImGui::GetColorU32(statusColor, connected && !connecting ? .85f : .40f));
 	const int syncTotal = client.getSyncTotalCount();
 	if (connecting) {
 		const float fraction = syncingParams && client.isSyncingParameters() && syncTotal > 0
@@ -478,14 +478,7 @@ size_t ofApp::drawParameterPanel() {
 	}
 	if (ImGui::IsItemHovered()) {
 		ImGui::BeginTooltip();
-		if (syncingParams) {
-			ImGui::TextUnformatted(syncProgressText.c_str());
-			const int total = client.getSyncTotalCount();
-			if (client.isSyncingParameters() && total > 0) {
-				const float fraction = std::min(1.f, static_cast<float>(client.getSyncReceivedCount()) / total);
-				ImGui::ProgressBar(fraction, ImVec2(180.f, 0.f));
-			}
-		} else ImGui::TextUnformatted(status.c_str());
+		ImGui::TextUnformatted(status.c_str());
 		ImGui::EndTooltip();
 	}
 	ImGui::SameLine();
@@ -563,7 +556,7 @@ void ofApp::drawSlots(float cellSize, float gap, size_t paramCount) {
 		ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0, 0));
 		ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.f);
 		ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(1.f, 1.f, 1.f, .1f));
-		ImGui::PushStyleColor(ImGuiCol_Button, filled ? ImGui::GetStyleColorVec4(ImGuiCol_CheckboxSelectedBg) : ImVec4(0.f, 0.f, 0.f, .2f));
+		ImGui::PushStyleColor(ImGuiCol_Button, filled ? ImGui::GetStyleColorVec4(ImGuiCol_CheckboxSelectedBg) : ImVec4(0.f, 0.f, 0.f, .1f));
 		ImGui::BeginDisabled(!enabled);
 		if (ImGui::Button(filled ? ofToString(i + 1).c_str() : "##empty", ImVec2(cellSize, cellSize))) useSlot(i);
 		ImGui::EndDisabled();
@@ -976,6 +969,9 @@ void ofApp::drawParameter(const std::string &name) {
 		if (ImGui::MenuItem("Copy parameter name"))
 			ImGui::SetClipboardText(name.c_str());
 
+		drawParameterHistoryItem(name, p, false);
+		drawParameterHistoryItem(name, p, true);
+
 		const auto baseline = changeBaseline.find(name);
 		const bool changed = baseline != changeBaseline.end() && p.type == baseline->second.type && !sameParameterValue(p, baseline->second);
 
@@ -1070,7 +1066,9 @@ void ofApp::drawParameter(const std::string &name) {
 	ImGui::PopID();
 }
 
-void ofApp::sendEditedParam(const std::string &name, RemoteUIParam param) {
+void ofApp::sendParameterValue(const std::string &name, const RemoteUIParam &param) {
+	// Don't count a local edit again when a pending preset finishes syncing.
+	if (presetReplyPending) previousParams.erase(name);
 	if (client.paramExistsForName(name) && !param.isEqualTo(client.getParamForName(name))) {
 		groupPresetSelection[param.group].clear();
 		selectedPreset.clear();

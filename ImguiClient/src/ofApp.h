@@ -6,6 +6,8 @@
 #include "ControllerBindings.h"
 
 #include <array>
+#include <deque>
+#include <optional>
 #include <unordered_map>
 #include <unordered_set>
 #include <chrono>
@@ -68,7 +70,21 @@ private:
 	void connectTo(const std::string &host, int port);
 	void disconnectFromServer();
 	void clearConnectionView();
-	void sendEditedParam(const std::string &name, RemoteUIParam param);
+	struct Change {
+		std::string name;
+		RemoteUIParam before, after;
+	};
+	using Edit = std::vector<Change>;
+	static constexpr size_t historyLimit = 64;
+	std::deque<Edit> undoStack, redoStack;
+	std::optional<Change> dragEdit;
+	void recordEdit(Edit edit);
+	bool canReplay();
+	void replayEdit(bool redo);
+	void applyHistoryEdit(bool redo, Edit edit);
+	void drawParameterHistoryItem(const std::string &name, const RemoteUIParam &current, bool redo);
+	void sendEditedParam(const std::string &name, const RemoteUIParam &param);
+	void sendParameterValue(const std::string &name, const RemoteUIParam &param);
 	void appendLog(const std::string &line);
 	void savePreferences() const;
 	void loadPreferences();
@@ -80,7 +96,8 @@ private:
 	void exportControllerBindingsFile();
 	void queuePresetFile(const std::string &path);
 	void choosePresetFile();
-	void rememberCurrentValuesForDiff();
+	void beginRemoteEdit(const std::string &group = {});
+	void restoreValues(bool defaults);
 	void applyPreset(const std::string &name);
 	void applyGroupPreset(const std::string &name, const std::string &group);
 	void applyClipboardValues(const std::string &values, bool highlightChanges = false);

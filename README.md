@@ -193,7 +193,13 @@ Bindings are saved when the app is quit. You can also save any particular device
 
 This tries to mirror the original OSX client 1:1.  
   
-To build it:
+### macOS Xcode project
+
+The included `ImguiClient/ofxRemoteUIClient.xcodeproj` builds the client without Project Generator. Use an openFrameworks checkout with its macOS libraries installed, and clone [ofxRemoteUI](https://github.com/armadillu/ofxRemoteUI), [ofxMidi](https://github.com/armadillu/ofxMidi), and [ofxSDLController](https://github.com/armadillu/ofxSDLController) into `openFrameworks/addons` using those directory names. Open the project and build the **ofxRemoteUIClient Release** or **ofxRemoteUIClient Debug** scheme. The app is written to `ImguiClient/bin`; its data folder is bundled. SDL2 is statically linked from the included macOS library, so Homebrew SDL is not required. The project targets macOS 12.0. Release builds a universal app for Intel and Apple Silicon; Debug builds for the native architecture.
+
+### Generated projects
+
+For other platforms, or to generate a new project:
 
 1. Install this addon as `openFrameworks/addons/ofxRemoteUI` and install [ofxMidi](https://github.com/danomatika/ofxMidi) as `openFrameworks/addons/ofxMidi`. 
 2. Open Project Generator and select the addon's `ImguiClient` directory as the project. The included `addons.make` selects `ofxRemoteUI` and `ofxMidi`; the addon's dependencies include `ofxOsc`, `ofxPoco` and `ofxXmlSettings`. The included `config.make` points Project Generator at the client-only Dear ImGui sources in `../libs/imgui`.
@@ -214,13 +220,23 @@ The seven cells above the count hold temporary snapshots in memory for each host
 
 Slots survive reconnects and disappear when the client quits. They contain parameter values only. Watches, bindings and server preset files are unaffected.
 
+### Undo and redo
+
+Use **Cmd+Z** to undo and **Cmd+Shift+Z** to redo on macOS, or **Ctrl+Z** and **Ctrl+Shift+Z** elsewhere. Both actions are in the RemoteUI menu. Finish editing text and turn off **Non-Stop** before using parameter history.
+
+Right-click a parameter label and choose **Undo this parameter** or **Redo this parameter** to step through its changes without touching other parameters. These actions share the global history. For example, undoing just Gain from a preset leaves the other preset changes available to global Undo. Global Redo can also reapply the individual Gain change.
+
+The client remembers up to 64 edits. A drag, clipboard paste, preset load, slot recall or restore counts as one step. History resets on disconnect or reconnect, even for the same server. Controller input and routine syncs do not add steps.
+
+Undo and redo send ordinary parameter changes. They leave files, watches, bindings and slot contents alone. If a value no longer matches the expected state in the client, the client skips that parameter and reports the count in the Action Log. Use **Sync** first if values may have changed independently. A preset or restore step uses the differences observed at the next full sync, so simultaneous server changes can be included.
+
 ### Joystick input
 
 The ImGui client's **Controller Bindings** window shows the detected joysticks. Builds with SDL support also offer a **Joystick backend** selector. SDL is the default for new setups. Existing GLFW joystick bindings keep GLFW as their default until you choose a backend. The two backends can assign different numbers to physical controls, so switch back to the original backend to use those bindings, or learn them again under the new backend.
 
 To try a controller, connect it before or after launching the client and confirm it appears in **Controller Bindings**. Connect to a RemoteUI server and click a numeric parameter label to learn an axis, or click a Boolean parameter label to learn a button. Move the axis most of its travel or press the button, then use the same control again to check that the parameter responds.
 
-For a generated standalone client, add `ofxSDLController` to the project, install SDL2 for the target architecture, and define `OFX_REMOTEUI_USE_SDL` for the whole client target. The workspace's `Projects/ofxRemoteUIClient` Xcode and Make builds already enable the addon. On macOS, install SDL2 with `brew install sdl2`. Debug and Release default to the build Mac's native architecture and use that architecture's Homebrew prefix. For a universal build, set `ARCHS="arm64 x86_64"` and provide SDL2 for both architectures. Use an SDL2 library built for your minimum supported macOS version when distributing the client. On Debian/Ubuntu, install `libsdl2-dev` for the Make build. The built client needs the linked SDL runtime at launch.
+For a generated standalone client, add `ofxSDLController` to the project, install SDL2 for the target architecture, and define `OFX_REMOTEUI_USE_SDL` for the whole client target. The workspace's `Projects/ofxRemoteUIClient` Xcode and Make builds already enable the addon. On macOS they use the static SDL2 library and headers in `ImguiClient/vendor/SDL2`, so the app does not need a Homebrew SDL runtime. The Xcode Release configuration builds a universal app for Intel and Apple Silicon; Debug builds for the native architecture. See [the SDL2 README](ImguiClient/vendor/SDL2/README.md) for its version, build details and instructions for separately generated macOS clients. On Debian/Ubuntu, install `libsdl2-dev` for the Make build; that build needs the linked SDL runtime at launch.
 
 
 ## Web-based Interface

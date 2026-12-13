@@ -11,6 +11,14 @@
 			<key>LSItemContentTypes</key><array><string>cat.uri.remoteui-preset</string></array>
 			<key>CFBundleTypeExtensions</key><array><string>rui</string></array>
 		</dict>
+		<dict>
+			<key>CFBundleTypeName</key><string>RemoteUI Controller Bindings</string>
+			<key>CFBundleTypeIconFile</key><string>ControllerBindings.icns</string>
+			<key>CFBundleTypeRole</key><string>Editor</string>
+			<key>LSHandlerRank</key><string>Owner</string>
+			<key>LSItemContentTypes</key><array><string>cat.uri.ofxremoteui-controller-bindings</string></array>
+			<key>CFBundleTypeExtensions</key><array><string>ctrlBind</string></array>
+		</dict>
 	</array>
 	<key>UTImportedTypeDeclarations</key>
 	<array>
@@ -19,6 +27,16 @@
 			<key>UTTypeDescription</key><string>RemoteUI Preset</string>
 			<key>UTTypeConformsTo</key><array><string>public.xml</string></array>
 			<key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>rui</string></array></dict>
+		</dict>
+	</array>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key><string>cat.uri.ofxremoteui-controller-bindings</string>
+			<key>UTTypeDescription</key><string>RemoteUI Controller Bindings</string>
+			<key>UTTypeIconFile</key><string>ControllerBindings.icns</string>
+			<key>UTTypeConformsTo</key><array><string>public.json</string></array>
+			<key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>ctrlBind</string></array></dict>
 		</dict>
 	</array>
 	<key>CFBundleDevelopmentRegion</key>
