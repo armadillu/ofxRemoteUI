@@ -5,6 +5,7 @@
 #include "ofxRemoteUIClient_ImGui.h"
 #include "ControllerBindings.h"
 
+#include <array>
 #include <unordered_map>
 #include <unordered_set>
 #include <chrono>
@@ -38,7 +39,17 @@ private:
 	std::chrono::steady_clock::time_point lastViewRender{};
 	static void clientCallback(RemoteUIClientCallBackArg arg);
 	void onClientEvent(const RemoteUIClientCallBackArg &arg);
-	void drawParameterPanel();
+	size_t drawParameterPanel();
+	int minimumWindowWidth = 0;
+	int appliedMinimumWidth = 0;
+	struct Snapshot {
+		std::vector<std::pair<std::string, RemoteUIParam>> params;
+		std::string clipboardText;
+	};
+	static constexpr int slotCount = 7;
+	std::unordered_map<std::string, std::array<Snapshot, slotCount>> slotsByServer;
+	void drawSlots(float cellSize, float gap, size_t paramCount);
+	void useSlot(int index);
 	void drawMenuBar();
 	void drawLogPanel();
 	void drawServerLogPanel();
@@ -85,6 +96,7 @@ private:
 	std::string host = "127.0.0.1";
 	std::string localHostAddress;
 	int port = OFXREMOTEUI_PORT;
+	int portBuffer = OFXREMOTEUI_PORT;
 	std::string lastConnectedHost;
 	int lastConnectedPort = OFXREMOTEUI_PORT;
 	bool appHadFocus = false;

@@ -77,9 +77,6 @@ void ofApp::setup() {
 		ofLogError("ofApp") << status;
 		return;
 	}
-	auto *window = static_cast<GLFWwindow *>(ofGetWindowPtr()->getWindowContext());
-	// Cocoa clears both minimum dimensions if either is GLFW_DONT_CARE.
-	if (window) glfwSetWindowSizeLimits(window, 570, 300, GLFW_DONT_CARE, GLFW_DONT_CARE);
 	applyWindowColor(windowColor);
 	applyWindowOpacity();
 	setAlwaysOnTop(alwaysOnTop);
@@ -88,7 +85,7 @@ void ofApp::setup() {
 	NativeMacMenu::setup([this](NativeMacMenu::Command command) {
 		invalidateView();
 		switch (command) {
-			case NativeMacMenu::Connect: connectTo(host, port); break;
+			case NativeMacMenu::Connect: connectTo(hostBuffer, portBuffer); break;
 			case NativeMacMenu::Refresh: client.requestCompleteUpdate(); break;
 			case NativeMacMenu::Save: client.saveCurrentStateToDefaultXML(); break;
 			case NativeMacMenu::RestoreLaunch: client.restoreAllParamsToInitialXML(); break;
@@ -201,7 +198,7 @@ void ofApp::drawMenuBar() {
 	#ifndef TARGET_OSX
 	const bool menuConnected = client.isReadyToSend();
 	const ImGuiInputFlags menuShortcutFlags = ImGuiInputFlags_RouteGlobal;
-	if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_K, menuShortcutFlags)) connectTo(host, port);
+	if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_K, menuShortcutFlags)) connectTo(hostBuffer, portBuffer);
 	if (menuConnected && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_S, menuShortcutFlags)) client.requestCompleteUpdate();
 	if (menuConnected && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_S, menuShortcutFlags)) client.saveCurrentStateToDefaultXML();
 	if (menuConnected && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_R, menuShortcutFlags)) client.restoreAllParamsToInitialXML();
@@ -235,7 +232,7 @@ void ofApp::drawMenuBar() {
 			ImGui::EndMenu();
 		}
 		if (ImGui::BeginMenu("RemoteUI")) {
-			if (ImGui::MenuItem("Connect", "Ctrl+K")) connectTo(host, port);
+			if (ImGui::MenuItem("Connect", "Ctrl+K")) connectTo(hostBuffer, portBuffer);
 			ImGui::Separator();
 			if (ImGui::MenuItem("Refresh Parameters", "Ctrl+Shift+S", false, menuConnected)) client.requestCompleteUpdate();
 			if (ImGui::MenuItem("Save Current Values to Server", "Ctrl+S", false, menuConnected)) client.saveCurrentStateToDefaultXML();
@@ -337,7 +334,7 @@ void ofApp::draw() {
 	updateViewInteraction();
 	if (ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_DockingEnable) ImGui::DockSpaceOverViewport();
 	drawMenuBar();
-	drawParameterPanel();
+	const size_t paramCount = drawParameterPanel();
 	if (showMetricsWindow) ImGui::ShowMetricsWindow(&showMetricsWindow);
 	if (showImGuiDemo) ImGui::ShowDemoWindow(&showImGuiDemo);
 	if (showLogPanel) drawLogPanel();
@@ -363,22 +360,16 @@ void ofApp::draw() {
 	const float statusScale = parameterFontScale(rowHeight);
 	const float padding = std::round(16 * statusScale);
 	const float fontSize = std::max(1.f, std::round(ImGui::GetStyle().FontSizeBase * statusScale * .65f));
-	const std::string statusText = std::to_string(client.getAllParamNamesList().size()) + " params";
-
 	ImFont *font = ImGui::GetFont();
-	const ImVec2 textSize = font->CalcTextSizeA(fontSize, 100000.f, 0.f, statusText.c_str());
-	ImVec2 position(std::round(viewport->WorkPos.x + viewport->WorkSize.x - padding - textSize.x),
-		std::round(viewport->WorkPos.y + viewport->WorkSize.y - padding - textSize.y + 2.0f));
+	ImVec2 position(viewport->WorkPos.x + padding, viewport->WorkPos.y + viewport->WorkSize.y - padding - fontSize + 2.f);
 	ImGui::PushStyleVar(ImGuiStyleVar_Alpha, .3f);
-
 	if (client.isReadyToSend()) {
-		ImGui::GetForegroundDrawList(viewport)->AddText(font, fontSize, position,
-														ImGui::GetColorU32(ImGuiCol_Text), statusText.c_str());
+		const std::string counts = ofToString(paramCount) + " params - " + ofToString(changedSinceLoad.size()) + " modified";
+		const float width = font->CalcTextSizeA(fontSize, 100000.f, 0.f, counts.c_str()).x;
+		const ImVec2 countPosition(std::round(viewport->WorkPos.x + viewport->WorkSize.x - padding - width), position.y);
+		ImGui::GetForegroundDrawList(viewport)->AddText(font, fontSize, countPosition, ImGui::GetColorU32(ImGuiCol_Text), counts.c_str());
 	}
-
-	//draw fps
 	string fps = "fps: " + ofToString(ofGetFrameRate(), 0);
-	position.x -= viewport->WorkSize.x - textSize.x - 2 * padding;
 	const float dotRadius = std::max(2.f, std::round(2.5f * statusScale));
 
 	// ImGui uses logical viewport coordinates; openFrameworks may use Retina pixels.
@@ -392,6 +383,18 @@ void ofApp::draw() {
 
 	ImGui::PopFont();
 	gui.end();
+	if (minimumWindowWidth != appliedMinimumWidth) {
+		auto *window = static_cast<GLFWwindow *>(ofGetWindowPtr()->getWindowContext());
+		if (window) {
+			appliedMinimumWidth = minimumWindowWidth;
+			// GLFW uses logical window coordinates. Cocoa requires both minimum dimensions.
+			glfwSetWindowSizeLimits(window, minimumWindowWidth, 300, GLFW_DONT_CARE, GLFW_DONT_CARE);
+			int width, height;
+			glfwGetWindowSize(window, &width, &height);
+			if (width < minimumWindowWidth && !glfwGetWindowMonitor(window))
+				glfwSetWindowSize(window, minimumWindowWidth, height);
+		}
+	}
 	if (!cacheFrame) viewDirty = true;
 	if (cacheFrame) {
 		cachedView.end();
@@ -510,6 +513,7 @@ void ofApp::connectTo(const std::string &newHost, int newPort) {
 	serverLogLines.push_back(ofGetTimestampString("%H:%M:%S") + " >> ## CLIENT CONNECTING ###################");
 	host = newHost;
 	port = ofClamp(newPort, 1000, 65534);
+	portBuffer = port;
 	clearConnectionView();
 	status = "Connecting…";
 	std::strncpy(hostBuffer, host.c_str(), sizeof(hostBuffer) - 1);

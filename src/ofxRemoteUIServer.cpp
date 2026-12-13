@@ -108,7 +108,7 @@ ofxRemoteUIServer::ofxRemoteUIServer(){
 	const int numHues = 9;
 	for (int i = 0; i < numHues; ++i) {
 		const float hue = fmod(i * (255.0f / numHues), 255.0f);
-		colorTables.emplace_back(ofColor::fromHsb(hue, 255.0f, 230.0f, BG_COLOR_ALPHA));
+		colorTables.emplace_back(ofColor::fromHsb(hue, 255.0f, 255.0f, BG_COLOR_ALPHA));
 	}
 
 	ofAddListener(eventShowParamUpdateNotification, this, &ofxRemoteUIServer::onShowParamUpdateNotification);

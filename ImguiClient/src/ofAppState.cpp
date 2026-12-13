@@ -75,6 +75,52 @@ void ofApp::applyControllerInput(const std::string &name, const ControllerBindin
 	sendEditedParam(name, p);
 }
 
+void ofApp::useSlot(int index) {
+	auto &slot = slotsByServer[bindingServer()][index];
+	const std::string label = "Slot " + ofToString(index + 1);
+	if (slot.params.empty()) {
+		for (const auto &name : client.getAllParamNamesList()) {
+			const auto param = client.getParamForName(name);
+			if (param.type != REMOTEUI_PARAM_SPACER) slot.params.emplace_back(name, param);
+		}
+		// Use the same encoding as Copy Parameter Values while the captured values are current.
+		slot.clipboardText = client.getValuesAsString();
+		appendLog(label + " captured " + ofToString(slot.params.size()) + " parameters");
+		return;
+	}
+
+	diffParams.clear();
+	missingPresetParams.clear();
+	missingPresetWarningUntil = 0.f;
+	int skipped = 0, changed = 0;
+	for (const auto &[name, saved] : slot.params) {
+		if (!client.paramExistsForName(name)) {
+			++skipped;
+			continue;
+		}
+		// Keep the current server's metadata and reject values it no longer accepts.
+		auto current = client.getParamForName(name);
+		if (current.type != saved.type ||
+			(saved.type == REMOTEUI_PARAM_FLOAT && (saved.floatVal < current.minFloat || saved.floatVal > current.maxFloat)) ||
+			((saved.type == REMOTEUI_PARAM_INT || saved.type == REMOTEUI_PARAM_ENUM) &&
+				(saved.intVal < current.minInt || saved.intVal > current.maxInt)) ||
+			(saved.type == REMOTEUI_PARAM_ENUM && saved.enumList != current.enumList)) {
+			++skipped;
+			continue;
+		}
+		if (sameParameterValue(current, saved)) continue;
+		if (!copyParameterValue(current, saved)) {
+			++skipped;
+			continue;
+		}
+		sendEditedParam(name, current);
+		if (highlightPresetDiff) diffParams.insert(name);
+		++changed;
+	}
+	diffHighlightUntil = diffParams.empty() ? 0.f : ofGetElapsedTimef() + presetDiffHighlightDurationSeconds();
+	appendLog(label + " sent " + ofToString(changed) + " changes, skipped " + ofToString(skipped));
+}
+
 void ofApp::rememberCurrentValuesForDiff() {
 	previousParams.clear();
 	for (const auto &n : client.getAllParamNamesList()) previousParams.emplace(n, client.getParamForName(n));

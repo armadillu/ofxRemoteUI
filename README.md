@@ -204,6 +204,16 @@ The generated build should compile the Dear ImGui core, `imgui_demo.cpp` (used b
 
 When the disconnected client regains focus, it tries the last server that successfully connected. The client remembers that server across launches and leaves any connection attempt already in progress running.
 
+### Editing and temporary slots
+
+Connect with the button or Cmd+K on macOS and Ctrl+K elsewhere. Both use the current Host and Port fields. Filtering temporarily reveals matches in collapsed groups. Matching a group title shows its entire group. Clear the filter to restore the previous layout. String edits apply on Enter, Tab or clicking away.
+
+The bottom-right count shows how many parameter values differ from the first sync or the last acknowledged **Save Current Values to Server**. It includes changes received from the server. Saving a named preset or capturing a slot leaves this baseline intact.
+
+The seven cells above the count hold temporary snapshots in memory for each host and port. Click an empty cell to capture all current client values, including hidden parameters. Use **Sync** first if the server may have changed independently. Click a numbered cell to recall it. Right-click a numbered cell and choose **Copy all parameters as text** to copy its saved values without recalling them. The text works with **Paste Parameter Values**. Choose **Delete slot** to clear the cell. Turn off **Non-Stop** before recalling. The activity log reports how many changes were sent and how many entries were skipped because parameters disappeared or became incompatible.
+
+Slots survive reconnects and disappear when the client quits. They contain parameter values only. Watches, bindings and server preset files are unaffected.
+
 ### Joystick input
 
 The ImGui client's **Controller Bindings** window shows the detected joysticks. Builds with SDL support also offer a **Joystick backend** selector. SDL is the default for new setups. Existing GLFW joystick bindings keep GLFW as their default until you choose a backend. The two backends can assign different numbers to physical controls, so switch back to the original backend to use those bindings, or learn them again under the new backend.
