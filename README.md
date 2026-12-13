@@ -37,7 +37,7 @@ In order of appearance in the screenshot above, Mac OS X native Client, ImGui Cl
 * Event notifications in both OSX client (through growl) and on your OF app.
 * You can always restore your parameters to the "previous launch" state, or to the default values.
 * Log remotely - ofxRemoteUIServer allows you to log messages to you client with RUI_LOG(); which accepts printf-like formatted writing.
-* ofxRemoteUI can be used outside OF in any C++ project, and in Processing thx to [@kritzikratzi](http://github.com/kirtzikratzi)
+* ofxRemoteUI can be used outside OF in any C++ project, and in Processing thx to [@kritzikratzi](https://github.com/kritzikratzi)
 * Easy to use C++ Macros hide complexity away, very easy to plug into any existing project.
 * Support for native ofParameters of compatible types (int, float, bool, string ofColor, ofVec). Allows you to edit native OF ofParameter types from RemoteUI. See "example-ofParameter". *outdated!
 * Control parameters from any web browser through its web gui.
