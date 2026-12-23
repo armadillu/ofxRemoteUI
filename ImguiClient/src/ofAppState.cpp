@@ -4,6 +4,7 @@
 #include "imgui.h"
 #include "ofxXmlSettings.h"
 #include "ClientPaths.h"
+#include "uriencode.h"
 
 #include <algorithm>
 #include <cmath>
@@ -51,6 +52,7 @@ void ofApp::blinkBoundParameters(bool midi) {
 }
 
 void ofApp::applyControllerInput(const std::string &name, const ControllerBindings::Input &event) {
+	if (isTimelinePlaying(name)) return;
 	if (!client.isReadyToSend() || !client.paramExistsForName(name)) return;
 	RemoteUIParam p = client.getParamForName(name);
 	const float value = ofClamp(event.value, 0.f, 1.f);
@@ -83,6 +85,7 @@ void ofApp::recordEdit(Edit edit) {
 }
 
 void ofApp::sendEditedParam(const std::string &name, const RemoteUIParam &param) {
+	if (isTimelinePlaying(name)) stopTimeline(name);
 	const auto before = client.getParamForName(name);
 	if (!sameParameterValue(before, param)) {
 		const bool dragging = ImGui::IsMouseDown(ImGuiMouseButton_Left) &&
@@ -148,6 +151,7 @@ void ofApp::applyHistoryEdit(bool redo, Edit edit) {
 		const auto &target = redo ? change.after : change.before;
 		// Avoid overwriting a newer value or a redefined control.
 		if (!matchesHistoryValue(current, expected) || !copyParameterValue(current, target)) continue;
+		stopTimeline(change.name);
 		sendParameterValue(change.name, current);
 		applied.push_back(change);
 		diffParams.erase(change.name);
@@ -202,6 +206,7 @@ void ofApp::useSlot(int index) {
 			continue;
 		}
 		edit.push_back({name, before, current});
+		stopTimeline(name);
 		sendParameterValue(name, current);
 		if (highlightPresetDiff) diffParams.insert(name);
 	}
@@ -214,8 +219,10 @@ void ofApp::beginRemoteEdit(const std::string &group) {
 	previousParams.clear();
 	for (const auto &name : client.getAllParamNamesList()) {
 		const auto param = client.getParamForName(name);
-		if (param.type != REMOTEUI_PARAM_SPACER && (group.empty() || param.group == group))
+		if (param.type != REMOTEUI_PARAM_SPACER && (group.empty() || param.group == group)) {
+			stopTimeline(name);
 			previousParams.emplace(name, param);
+		}
 	}
 	diffParams.clear();
 	presetReplyPending = true;
@@ -250,6 +257,14 @@ void ofApp::applyGroupPreset(const std::string &name, const std::string &group) 
 void ofApp::applyClipboardValues(const std::string &values, bool highlightChanges) {
 	std::unordered_map<std::string, RemoteUIParam> before;
 	for (const auto &name : client.getAllParamNamesList()) before.emplace(name, client.getParamForName(name));
+	std::istringstream lines(values);
+	for (std::string line; std::getline(lines, line);) {
+		const auto separator = line.find('=');
+		if (separator == std::string::npos) continue;
+		const auto name = line.substr(0, separator);
+		if (client.paramExistsForName(name)) stopTimeline(name);
+		else stopTimeline(UriDecode(name));
+	}
 	client.setValuesFromString(values);
 	Edit edit;
 	if (highlightChanges) diffParams.clear();
@@ -448,5 +463,341 @@ void ofApp::dragEvent(ofDragInfo dragInfo) {
 	for (const auto &path : dragInfo.files) {
 		if (ofToLower(ofFilePath::getFileExt(path)) == "ctrlbind") importControllerBindings(path);
 		else queuePresetFile(path);
+	}
+}
+
+namespace {
+constexpr int timelineFormatVersion = 2;
+constexpr char timelineFile[] = "float-timelines.json";
+
+ofJson encodeTimeline(const FloatTimeline &timeline) {
+	ofJson keys = ofJson::array();
+	for (const auto &key : timeline.keys) {
+		const char *mode = "linear";
+		if (key.interpolation == FloatTimeline::Interpolation::Hold) mode = "hold";
+		if (key.interpolation == FloatTimeline::Interpolation::Bezier) mode = "bezier";
+		keys.push_back({{"time", key.time}, {"value", key.value}, {"interpolation", mode},
+			{"linked", key.linked}, {"incoming", {key.incoming.time, key.incoming.value}},
+			{"outgoing", {key.outgoing.time, key.outgoing.value}}});
+	}
+	return {{"duration", timeline.duration}, {"loop", timeline.loop}, {"keys", std::move(keys)}};
+}
+
+FloatTimeline decodeTimeline(const ofJson &json, int version) {
+	FloatTimeline timeline;
+	timeline.duration = json.at("duration").get<double>();
+	timeline.loop = json.at("loop").get<bool>();
+	const auto &keys = json.at("keys");
+	if (!keys.is_array() || keys.size() > FloatTimeline::maximumKeys)
+		throw std::runtime_error("Invalid timeline keyframe list");
+	for (const auto &entry : keys) {
+		auto &key = timeline.keys.emplace_back();
+		key.time = entry.at("time").get<double>();
+		key.value = entry.at("value").get<double>();
+		const auto mode = entry.at("interpolation").get<std::string>();
+		if (mode == "hold") key.interpolation = FloatTimeline::Interpolation::Hold;
+		else if (mode == "bezier") key.interpolation = FloatTimeline::Interpolation::Bezier;
+		else if (mode != "linear") throw std::runtime_error("Unknown keyframe interpolation");
+		if (version == timelineFormatVersion) {
+			key.linked = entry.at("linked").get<bool>();
+			const auto &incoming = entry.at("incoming"), &outgoing = entry.at("outgoing");
+			key.incoming = {incoming.at(0).get<double>(), incoming.at(1).get<double>()};
+			key.outgoing = {outgoing.at(0).get<double>(), outgoing.at(1).get<double>()};
+		}
+	}
+	if (version == 1 && timeline.valid()) {
+		// Translate the original segment control points to offsets on their owning keys.
+		const auto oldKeys = timeline.keys;
+		for (std::size_t i = 0; i + 1 < oldKeys.size(); ++i) {
+			auto &left = timeline.keys[i], &right = timeline.keys[i + 1];
+			const double span = right.time - left.time;
+			const double delta = right.value - left.value;
+			left.outgoing = {span / 3, delta / 3};
+			if (oldKeys[i + 1].interpolation != FloatTimeline::Interpolation::Hold)
+				right.incoming = {span / 3, -delta / 3};
+			if (oldKeys[i].interpolation != FloatTimeline::Interpolation::Bezier) continue;
+			const auto &handles = keys.at(i).at("handles");
+			const double firstTime = handles.at(0).at(0).get<double>(), secondTime = handles.at(1).at(0).get<double>();
+			const double firstValue = handles.at(0).at(1).get<double>(), secondValue = handles.at(1).at(1).get<double>();
+			if (!std::isfinite(firstTime) || !std::isfinite(secondTime) || firstTime < 0 ||
+				secondTime > 1 || firstTime > secondTime || !std::isfinite(firstValue) ||
+				!std::isfinite(secondValue) || std::abs(firstValue) > FloatTimeline::maximumValue ||
+				std::abs(secondValue) > FloatTimeline::maximumValue)
+				throw std::runtime_error("Invalid Bézier handle");
+			left.outgoing = {span * firstTime, firstValue - left.value};
+			right.incoming = {span * (1 - secondTime), secondValue - right.value};
+			if (right.interpolation == FloatTimeline::Interpolation::Linear)
+				right.interpolation = FloatTimeline::Interpolation::Bezier;
+		}
+		if (timeline.keys.size() > 1) {
+			auto &first = timeline.keys.front(), &last = timeline.keys.back();
+			first.incoming = {first.outgoing.time, -first.outgoing.value};
+			last.outgoing = {last.incoming.time, -last.incoming.value};
+		}
+		for (auto &key : timeline.keys) key.linked = FloatTimeline::aligned(key);
+	}
+	if (!timeline.valid()) throw std::runtime_error("Invalid duration, keyframe order, value, or Bézier handle");
+	return timeline;
+}
+
+ofJson readTimelineJson(const std::string &path) {
+	std::ifstream stream(path);
+	if (!stream) throw std::runtime_error("Cannot open file");
+	auto json = ofJson::parse(stream);
+	const auto &version = json.at("version");
+	if (!version.is_number_integer() || (version != 1 && version != timelineFormatVersion))
+		throw std::runtime_error("Unsupported timeline file version");
+	return json;
+}
+
+void writeTimelineJson(const std::string &path, const ofJson &json) {
+	const auto temporary = path + "." + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".tmp";
+	try {
+		std::ofstream stream(temporary);
+		stream.exceptions(std::ios::failbit | std::ios::badbit);
+		stream << json.dump(2) << '\n';
+		stream.close();
+		of::filesystem::rename(temporary, path);
+	} catch (...) {
+		std::error_code error;
+		of::filesystem::remove(temporary, error);
+		throw;
+	}
+}
+}
+
+void ofApp::openFloatTimeline(const std::string &name) {
+	timelineParameter = name;
+	timelineOperationError.clear();
+	const auto *curve = findFloatTimeline(name);
+	timelinePreviewTime = curve ? timelinePosition(name, *curve) : 0;
+	timelineSelectedKeys.clear();
+	timelineDrag = TimelineDrag::None;
+	timelineOpen = true;
+	timelineFocus = true;
+	invalidateView();
+}
+
+const FloatTimeline *ofApp::findFloatTimeline(const std::string &name) const {
+	const auto server = floatTimelines.find(bindingServer());
+	if (server == floatTimelines.end()) return nullptr;
+	const auto timeline = server->second.find(name);
+	return timeline == server->second.end() ? nullptr : &timeline->second;
+}
+
+namespace {
+double playbackPosition(const FloatTimeline &curve, double elapsed) {
+	elapsed = std::max(0.0, elapsed);
+	return curve.loop ? std::fmod(elapsed, curve.duration) : std::min(elapsed, curve.duration);
+}
+}
+
+ofApp::TimelineMenuState ofApp::timelineMenuState() {
+	TimelineMenuState state;
+	if (!receivedFullSync || !client.isReadyToSend()) return state;
+	const auto server = floatTimelines.find(bindingServer());
+	if (server == floatTimelines.end()) return state;
+
+	for (const auto &[name, curve] : server->second) {
+		if (!client.paramExistsForName(name) || client.getParamForName(name).type != REMOTEUI_PARAM_FLOAT) continue;
+		const bool playing = isTimelinePlaying(name);
+		state.canPlay |= !playing;
+		state.canPause |= playing;
+		state.canRestart = true;
+		if (state.canPlay && state.canPause) break;
+	}
+	return state;
+}
+
+void ofApp::controlAllTimelines(TimelineTransport command) {
+	if (!receivedFullSync || !client.isReadyToSend()) return;
+	const auto server = floatTimelines.find(bindingServer());
+	if (server == floatTimelines.end()) return;
+
+	const auto now = TimelineClock::now();
+	for (const auto &[name, curve] : server->second) {
+		switch (command) {
+			case TimelineTransport::Play:
+				if (!isTimelinePlaying(name)) startTimeline(name, timelinePosition(name, curve, now), now);
+				break;
+			case TimelineTransport::Pause:
+				pauseTimeline(name, curve, now);
+				break;
+			case TimelineTransport::Restart:
+				startTimeline(name, 0, now);
+				break;
+		}
+	}
+}
+
+void ofApp::startTimeline(const std::string &name, double position, TimelineClock::time_point now) {
+	if (!receivedFullSync || !client.isReadyToSend() || !client.paramExistsForName(name) ||
+		client.getParamForName(name).type != REMOTEUI_PARAM_FLOAT) return;
+	const auto *curve = findFloatTimeline(name);
+	if (!curve || !curve->valid()) return;
+
+	if (position < 0 || position >= curve->duration) position = 0;
+	const auto offset = std::chrono::duration_cast<TimelineClock::duration>(std::chrono::duration<double>(position));
+	playingTimelines[name] = {now - offset, now};
+	timelinePositions.erase(name);
+	if (timelineParameter == name) {
+		timelinePreviewTime = position;
+		timelineDrag = TimelineDrag::None;
+	}
+	invalidateView();
+}
+
+double ofApp::timelinePosition(const std::string &name, const FloatTimeline &curve, TimelineClock::time_point now) const {
+	const auto playing = playingTimelines.find(name);
+	if (playing != playingTimelines.end())
+		return playbackPosition(curve, std::chrono::duration<double>(now - playing->second.start).count());
+	const auto position = timelinePositions.find(name);
+	return position == timelinePositions.end() ? 0.0 : std::min(position->second, curve.duration);
+}
+
+void ofApp::pauseTimeline(const std::string &name, const FloatTimeline &curve, TimelineClock::time_point now) {
+	const auto playing = playingTimelines.find(name);
+	if (playing == playingTimelines.end()) return;
+	const double position = playbackPosition(curve, std::chrono::duration<double>(now - playing->second.start).count());
+	playingTimelines.erase(playing);
+	timelinePositions[name] = position;
+	if (timelineParameter == name) timelinePreviewTime = position;
+	invalidateView();
+}
+
+bool ofApp::isTimelinePlaying(const std::string &name) const {
+	return playingTimelines.count(name) != 0;
+}
+
+void ofApp::stopTimeline(const std::string &name) {
+	const bool wasPlaying = playingTimelines.erase(name) != 0;
+	const bool hadPosition = timelinePositions.erase(name) != 0;
+	if (wasPlaying || hadPosition) {
+		if (timelineParameter == name) timelinePreviewTime = 0;
+		viewDirty = true;
+	}
+}
+
+void ofApp::updateFloatTimelines(TimelineClock::time_point now) {
+	if (playingTimelines.empty() || !receivedFullSync || !client.isReadyToSend()) return;
+	const auto server = floatTimelines.find(bindingServer());
+	if (server == floatTimelines.end()) {
+		playingTimelines.clear();
+		timelinePositions.clear();
+		return;
+	}
+	for (auto playback = playingTimelines.begin(); playback != playingTimelines.end();) {
+		const auto &name = playback->first;
+		const auto track = server->second.find(name);
+		if (track == server->second.end() || !client.paramExistsForName(name)) {
+			playback = playingTimelines.erase(playback);
+			viewDirty = true;
+			continue;
+		}
+		auto parameter = client.getParamForName(name);
+		if (parameter.type != REMOTEUI_PARAM_FLOAT) {
+			playback = playingTimelines.erase(playback);
+			viewDirty = true;
+			continue;
+		}
+		const auto &curve = track->second;
+		const double elapsed = std::max(0.0, std::chrono::duration<double>(now - playback->second.start).count());
+		const bool finished = !curve.loop && elapsed >= curve.duration;
+		if (finished || now >= playback->second.nextSend) {
+			const double time = playbackPosition(curve, elapsed);
+			double value = curve.sample(time);
+			if (std::isfinite(parameter.minFloat) && std::isfinite(parameter.maxFloat) && parameter.minFloat < parameter.maxFloat)
+				value = std::clamp(value, double(parameter.minFloat), double(parameter.maxFloat));
+			const float next = static_cast<float>(value);
+			if (finished || next != parameter.floatVal) {
+				parameter.floatVal = next;
+				sendParameterValue(name, parameter);
+				viewDirty = true;
+			}
+			if (finished) {
+				timelinePositions[name] = curve.duration;
+				if (timelineParameter == name) timelinePreviewTime = curve.duration;
+				playback = playingTimelines.erase(playback);
+				continue;
+			}
+			constexpr auto interval = std::chrono::nanoseconds(16666667);
+			const auto deadline = playback->second.nextSend;
+			playback->second.nextSend = (now - deadline >= interval * 2 ? now : deadline) + interval;
+		}
+		++playback;
+	}
+}
+
+void ofApp::timelineEdited() {
+	timelinesDirty = true;
+	timelineSaveAfter = TimelineClock::now() + std::chrono::milliseconds(350);
+	invalidateView();
+}
+
+void ofApp::loadFloatTimelines() {
+	const auto path = ClientPaths::existingSettingsFile(timelineFile);
+	if (!ofFile::doesFileExist(path, false)) return;
+	try {
+		const auto json = readTimelineJson(path);
+		const auto &servers = json.at("servers");
+		if (!servers.is_object()) throw std::runtime_error("Invalid server list");
+		decltype(floatTimelines) loaded;
+		for (const auto &server : servers.items()) {
+			if (!server.value().is_object()) throw std::runtime_error("Invalid parameter list");
+			for (const auto &entry : server.value().items())
+				loaded[server.key()].emplace(entry.key(), decodeTimeline(entry.value(), json.at("version").get<int>()));
+		}
+		floatTimelines = std::move(loaded);
+	} catch (const std::exception &error) {
+		timelineStoreReadable = false;
+		timelineFileError = "Could not load saved timelines. Export new curves to save them. " + std::string(error.what());
+		appendLog(timelineFileError);
+	}
+}
+
+void ofApp::saveFloatTimelines() {
+	if (!timelinesDirty || !timelineStoreReadable || timelineDrag != TimelineDrag::None) return;
+	try {
+		ofJson servers = ofJson::object();
+		for (const auto &[server, timelines] : floatTimelines)
+			for (const auto &[name, timeline] : timelines)
+				servers[server][name] = encodeTimeline(timeline);
+		writeTimelineJson(ClientPaths::settingsFile(timelineFile), {{"version", timelineFormatVersion}, {"servers", std::move(servers)}});
+		timelinesDirty = false;
+		timelineFileError.clear();
+	} catch (const std::exception &error) {
+		if (timelineFileError.empty()) appendLog("Could not save float timelines: " + std::string(error.what()));
+		timelineFileError = "Could not save float timelines. " + std::string(error.what());
+		timelineSaveAfter = TimelineClock::now() + std::chrono::seconds(10);
+	}
+}
+
+void ofApp::importFloatTimeline(FloatTimeline &timeline) {
+	auto file = ofSystemLoadDialog("Import Float Timeline");
+	if (!file.bSuccess) return;
+	try {
+		const auto json = readTimelineJson(file.getPath());
+		auto imported = decodeTimeline(json.at("timeline"), json.at("version").get<int>());
+		stopTimeline(timelineParameter);
+		timeline = std::move(imported);
+		timelinePreviewTime = 0;
+		timelineSelectedKeys.clear();
+		timelineEdited();
+		appendLog("Imported float timeline for " + timelineParameter);
+	} catch (const std::exception &error) {
+		timelineOperationError = "Could not import timeline. " + std::string(error.what());
+		appendLog(timelineOperationError);
+	}
+}
+
+void ofApp::exportFloatTimeline(const FloatTimeline &timeline) {
+	auto file = ofSystemSaveDialog("float-timeline.json", "Export Float Timeline");
+	if (!file.bSuccess) return;
+	try {
+		writeTimelineJson(file.getPath(), {{"version", timelineFormatVersion}, {"timeline", encodeTimeline(timeline)}});
+		appendLog("Exported float timeline for " + timelineParameter);
+	} catch (const std::exception &error) {
+		timelineOperationError = "Could not export timeline. " + std::string(error.what());
+		appendLog(timelineOperationError);
 	}
 }

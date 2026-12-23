@@ -72,6 +72,7 @@ void ofApp::setup() {
 	updateLocalHostAddress();
 	loadPreferences();
 	loadCollapsedGroups();
+	loadFloatTimelines();
 	if (!gui.setup()) {
 		status = "ImGui GLFW/OpenGL initialization failed";
 		ofLogError("ofApp") << status;
@@ -103,6 +104,9 @@ void ofApp::setup() {
 			case NativeMacMenu::ActivityPanel: showLogPanel = !showLogPanel; break;
 			case NativeMacMenu::ServerLogPanel: showServerLogPanel = !showServerLogPanel; break;
 			case NativeMacMenu::PreferencesPanel: showSettings = !showSettings; break;
+			case NativeMacMenu::PlayAllTimelines: controlAllTimelines(TimelineTransport::Play); break;
+			case NativeMacMenu::PauseAllTimelines: controlAllTimelines(TimelineTransport::Pause); break;
+			case NativeMacMenu::RestartAllTimelines: controlAllTimelines(TimelineTransport::Restart); break;
 			case NativeMacMenu::AboutPanel: break;
 			case NativeMacMenu::BindingsPanel:
 				showBindings = !showBindings;
@@ -183,10 +187,14 @@ void ofApp::update() {
 	const bool historyEnabled = canReplay();
 	NativeMacMenu::update(client.isReadyToSend(), showLogPanel, showServerLogPanel, showSettings, showBindings, highlightChangesSinceLoad,
 		historyEnabled && !undoStack.empty(), historyEnabled && !redoStack.empty());
+	const auto timelineMenu = timelineMenuState();
+	NativeMacMenu::updateTimeline(timelineMenu.canPlay, timelineMenu.canPause, timelineMenu.canRestart);
 	#endif
 	using Clock = std::chrono::steady_clock;
 	const auto now = Clock::now();
-	const bool inactive = now - lastActivity >= std::chrono::seconds(1);
+	updateFloatTimelines(now);
+	if (timelinesDirty && now >= timelineSaveAfter) saveFloatTimelines();
+	const bool inactive = playingTimelines.empty() && now - lastActivity >= std::chrono::seconds(1);
 	const bool monitoringControllers = !controllers.bindings.empty() || !controllers.learning.empty();
 	const int targetRate = !inactive ? monitorFrameRate : std::min(monitorFrameRate, monitoringControllers ? 60 : 15);
 	const auto interval = std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(1.0 / targetRate));
@@ -203,6 +211,14 @@ void ofApp::drawMenuBar() {
 	const bool menuConnected = client.isReadyToSend();
 	const ImGuiInputFlags menuShortcutFlags = ImGuiInputFlags_RouteGlobal;
 	const bool historyEnabled = canReplay();
+	const auto timelineMenu = timelineMenuState();
+	constexpr ImGuiKeyChord timelineMods = ImGuiMod_Ctrl | ImGuiMod_Alt;
+	if (ImGui::Shortcut(timelineMods | ImGuiKey_P, menuShortcutFlags) && timelineMenu.canPlay)
+		controlAllTimelines(TimelineTransport::Play);
+	if (ImGui::Shortcut(timelineMods | ImGuiKey_U, menuShortcutFlags) && timelineMenu.canPause)
+		controlAllTimelines(TimelineTransport::Pause);
+	if (ImGui::Shortcut(timelineMods | ImGuiKey_R, menuShortcutFlags) && timelineMenu.canRestart)
+		controlAllTimelines(TimelineTransport::Restart);
 	if (historyEnabled && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Z, menuShortcutFlags)) replayEdit(false);
 	if (historyEnabled && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Z, menuShortcutFlags)) replayEdit(true);
 	if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_K, menuShortcutFlags)) connectTo(hostBuffer, portBuffer);
@@ -259,6 +275,15 @@ void ofApp::drawMenuBar() {
 			if (ImGui::MenuItem("Blink USB Controller-Bound Parameters", nullptr, false, menuConnected)) blinkBoundParameters(false);
 			ImGui::EndMenu();
 		}
+		if (ImGui::BeginMenu("Timeline")) {
+			if (ImGui::MenuItem("Play All", "Ctrl+Alt+P", false, timelineMenu.canPlay))
+				controlAllTimelines(TimelineTransport::Play);
+			if (ImGui::MenuItem("Pause All", "Ctrl+Alt+U", false, timelineMenu.canPause))
+				controlAllTimelines(TimelineTransport::Pause);
+			if (ImGui::MenuItem("Restart All", "Ctrl+Alt+R", false, timelineMenu.canRestart))
+				controlAllTimelines(TimelineTransport::Restart);
+			ImGui::EndMenu();
+		}
 		if (ImGui::BeginMenu("Windows")) {
 			ImGui::MenuItem("Action Log", "Ctrl+1", &showLogPanel);
 			ImGui::MenuItem("Server Log", "Ctrl+2", &showServerLogPanel);
@@ -303,7 +328,7 @@ ofApp::ViewRenderMode ofApp::prepareViewRender() {
 		(highlightChangesSinceLoad && !changedSinceLoad.empty());
 	// Periodic frames keep tooltips, caret blinking and other ImGui timers alive.
 	const auto refreshInterval = animated ? std::chrono::milliseconds(200) : std::chrono::milliseconds(1000);
-	const bool refresh = viewDirty || recentlyActive || detachedWindows ||
+	const bool refresh = viewDirty || recentlyActive || detachedWindows || !playingTimelines.empty() ||
 		now - lastViewRender >= refreshInterval;
 	if (!refresh && cachedView.isAllocated()) return ViewRenderMode::ReuseCache;
 	viewDirty = false;
@@ -370,6 +395,7 @@ void ofApp::draw() {
 		ImGui::End();
 	}
 	if (showBindings) drawBindingsPanel();
+	if (timelineOpen) drawFloatTimeline();
 	ImGuiViewport *viewport = ImGui::GetMainViewport();
 	const float statusScale = parameterFontScale(rowHeight);
 	const float padding = std::round(16 * statusScale);
@@ -427,6 +453,8 @@ void ofApp::draw() {
 }
 
 void ofApp::exit() {
+	timelineDrag = TimelineDrag::None;
+	saveFloatTimelines();
 	controllers.shutdown();
 	#ifdef TARGET_OSX
 	NativeMacFileOpen::shutdown();
@@ -521,7 +549,7 @@ void ofApp::onClientEvent(const RemoteUIClientCallBackArg &arg) {
 				}
 			}
 			break;
-		case SERVER_ASKED_TO_REMOVE_PARAM: changedSinceLoad.erase(arg.msg); line << "Parameter removed: " << arg.msg; break;
+		case SERVER_ASKED_TO_REMOVE_PARAM: stopTimeline(arg.msg); changedSinceLoad.erase(arg.msg); line << "Parameter removed: " << arg.msg; break;
 		default: line << "RemoteUI event " << (int)arg.action; break;
 	}
 	if (arg.action != SERVER_SENT_FULL_PARAMS_UPDATE && arg.action != SERVER_PRESETS_LIST_UPDATED &&
@@ -563,6 +591,10 @@ void ofApp::disconnectFromServer() {
 }
 
 void ofApp::clearConnectionView() {
+	playingTimelines.clear();
+	timelinePositions.clear();
+	timelineOpen = false;
+	timelineDrag = TimelineDrag::None;
 	undoStack.clear();
 	redoStack.clear();
 	dragEdit.reset();

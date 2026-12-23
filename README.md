@@ -210,6 +210,16 @@ The generated build should compile the Dear ImGui core, `imgui_demo.cpp` (used b
 
 When the disconnected client regains focus, it tries the last server that successfully connected. The client remembers that server across launches and leaves any connection attempt already in progress running.
 
+### Float timelines
+
+Right-click a float parameter's name and choose **Edit Timeline**. Create a curve from the current value or import a timeline JSON file. Double-click empty graph space to add a Bézier keyframe with linked handles. Drag a box in empty space or Shift-click keyframes to select several, then drag a selected keyframe to move the selection together. Use **Interpolation** to set the type for all selected keyframes. Press **Delete** to remove the selected keyframes. A timeline needs at least one keyframe. Squares indicate **Hold**, diamonds indicate **Linear**, and circles indicate **Bézier**. Hold keeps its value until the next keyframe. Bézier keyframes have incoming and outgoing handles. The handles share a tangent by default, so the curve flows continuously through the keyframe. Clear **Link handles** to adjust the two sides independently. Drag the playhead to preview the curve locally.
+
+**Play** starts at the playhead. Press **Space** in the focused editor to play or pause. Enable **Loop** to repeat at the end of the duration. The miniature curve next to the parameter name includes a play/pause button and shows the current playhead. Pausing leaves the last value in place and returns control to the slider and its controller bindings. Play resumes from the paused position. After a one-shot play reaches the end, Play starts from the beginning again. Playback continues when the editor closes and stops on disconnect.
+
+Use the **Timeline** menu to control all timelines on the connected server. **Play All** resumes paused timelines and starts idle ones. **Pause All** freezes their playheads. **Restart All** starts every timeline from the beginning together. The shortcuts are **Cmd+Option+P**, **Cmd+Option+U**, and **Cmd+Option+R** on macOS, and **Ctrl+Alt+P**, **Ctrl+Alt+U**, and **Ctrl+Alt+R** on Linux.
+
+Timelines autosave in `float-timelines.json` in the client settings directory, keyed by server host and port and the exact parameter name. Playback starts stopped on launch. Use **Export** and **Import** to move a curve to another float or another client.
+
 ### Editing and temporary slots
 
 In Settings, enable **Show color parameters as HSVA** to display color parameter channels as hue, saturation, value and alpha. Disable it to display RGBA. Use **Save preferences** to retain the choice across launches.

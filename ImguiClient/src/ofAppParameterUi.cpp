@@ -11,6 +11,50 @@
 
 using namespace ofAppImGuiHelpers;
 
+static void drawTimelineSparkline(ImDrawList &draw, const FloatTimeline &curve, ImVec2 min, ImVec2 max,
+	double position, bool playing, bool hovered, bool held, bool focused) {
+	const float height = max.y - min.y;
+	const float iconWidth = ImGui::GetTextLineHeight() * .96f;
+    const float rounding = ImGui::GetStyle().FrameRounding; //std::min(5.f, height * .35f);
+	const auto background = held ? ImGuiCol_ButtonActive : ImGuiCol_ButtonHovered;
+	const ImU32 fill = hovered || held || focused ? ImGui::GetColorU32(background) : ImGui::GetColorU32(ImVec4(0.f, 0.f, 0.f, .22f));
+	draw.AddRectFilled(min, max, fill, rounding);
+	//draw.AddRect(min, max, IM_COL32(0, 0, 0, 51), rounding);
+
+	const ImU32 iconColor = ImGui::GetColorU32(ImGuiCol_Text);
+	const float iconX = min.x + iconWidth * .5f, iconY = (min.y + max.y) * .5f;
+	const float radius = ImGui::GetTextLineHeight() * .20f;
+	if (playing) {
+		const float bar = std::max(1.f, radius * .55f);
+		draw.AddRectFilled(ImVec2(iconX - radius, iconY - radius), ImVec2(iconX - radius + bar, iconY + radius), iconColor, .5f);
+		draw.AddRectFilled(ImVec2(iconX + radius - bar, iconY - radius), ImVec2(iconX + radius, iconY + radius), iconColor, .5f);
+	} else {
+		draw.AddTriangleFilled(ImVec2(iconX - radius * .65f, iconY - radius), ImVec2(iconX + radius, iconY),
+			ImVec2(iconX - radius * .65f, iconY + radius), iconColor);
+	}
+
+	const float plotLeft = min.x + iconWidth + 1.f, plotRight = max.x - 2.f;
+	if (plotRight <= plotLeft) return;
+
+	// Keep the cost proportional to the preview width even for a densely keyed curve.
+	std::array<ImVec2, 64> points;
+	std::array<double, 64> values;
+	const int count = std::clamp(int(plotRight - plotLeft), 8, int(values.size()));
+	for (int i = 0; i < count; ++i)
+		values[i] = curve.sample(curve.duration * i / (count - 1));
+
+	const auto [low, high] = std::minmax_element(values.begin(), values.begin() + count);
+	constexpr float inset = 2.f;
+	for (int i = 0; i < count; ++i) {
+		const float fraction = *high > *low ? float((values[i] - *low) / (*high - *low)) : .5f;
+		points[i] = ImVec2(std::lerp(plotLeft, plotRight, float(i) / (count - 1)),
+			std::lerp(max.y - inset, min.y + inset, fraction));
+	}
+	draw.AddPolyline(points.data(), count, ImGui::GetColorU32(playing ? ImGuiCol_SliderGrabActive : ImGuiCol_Text, playing ? 1.f : .65f), playing ? 1.6f : 1.2f);
+	const float head = std::lerp(plotLeft, plotRight, float(std::clamp(position / curve.duration, 0.0, 1.0)));
+	draw.AddLine(ImVec2(head, min.y + 1.f), ImVec2(head, max.y - 1.f), ImGui::ColorConvertFloat4ToU32(ImVec4(1, 1, 1, playing ? 0.6f : 0.3f)), 1.2f);
+}
+
 static float sliderGrabHeight(float frameHeight) {
 	// ImGui insets horizontal slider grabs by two pixels on each edge.
 	return std::max(1.f, frameHeight - 4.f);
@@ -211,8 +255,9 @@ size_t ofApp::drawParameterPanel() {
 	}
 	const std::string pendingText = pendingPresetFiles.empty() ? "" : ofToString(pendingPresetFiles.size()) + " preset file(s) waiting for sync";
 	const auto neighbors = client.getNeighbors();
-	const char *serverLabel = "Servers:";
-	std::string serverPreview = "(" + ofToString(neighbors.size()) + ")";
+	const std::string serverLabel = "Server([" + ofToString(neighbors.size()) + "):";
+	constexpr auto serverPlaceholder = "Select server";
+	std::string serverPreview = serverPlaceholder;
 	if (client.isReadyToSend()) {
 		std::string connectedServer = host + ":" + ofToString(port);
 		for (const auto &neighbor : neighbors) {
@@ -222,7 +267,7 @@ size_t ofApp::drawParameterPanel() {
 				break;
 			}
 		}
-		serverPreview += "  \xC2\xB7  " + connectedServer;
+		serverPreview = std::move(connectedServer);
 	}
 	const float dividerWidth = 12.f * footerScale;
 	const float syncContinuousGap = 10.f * footerScale;
@@ -231,11 +276,11 @@ size_t ofApp::drawParameterPanel() {
 	const float syncControlsWidth = dividerWidth + footerSpacing + footerButtonWidth("Sync") + syncContinuousGap + ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x + nonStopLabelWidth;
 	const float connectionRowWidth = ImGui::CalcTextSize("Host:").x + hostWidth + hostPortGap +
 		ImGui::CalcTextSize("Port:").x + portWidth + ImGui::GetFrameHeight() + connectButtonWidth + 5.f * footerSpacing;
-	const float serverLabelWidth = ImGui::CalcTextSize(serverLabel).x + footerSpacing;
+	const float serverLabelWidth = ImGui::CalcTextSize(serverLabel.c_str()).x + footerSpacing;
 	const float slotGap = std::round(3.f * footerScale);
 	const float cellSize = (ImGui::GetTextLineHeight() + ImGui::GetFrameHeight()) * .5f;
 	const float slotWidth = slotCount * cellSize + (slotCount - 1) * slotGap;
-	const float minDropdownWidth = ImGui::GetFrameHeight() + footerButtonWidth("(0)");
+	const float minDropdownWidth = ImGui::GetFrameHeight() + footerButtonWidth(serverPlaceholder);
 	const float controlsWidth = std::max(connectionRowWidth, serverLabelWidth + minDropdownWidth + footerSpacing + syncControlsWidth);
 	const float serverDropdownWidth = std::floor(controlsWidth - serverLabelWidth - footerSpacing - syncControlsWidth);
 
@@ -424,7 +469,8 @@ size_t ofApp::drawParameterPanel() {
 				ImGui::Dummy(ImVec2(0.f, ImGui::GetTextLineHeight() * .5f));
 				const float cancelWidth = ImGui::CalcTextSize("Cancel Bind").x + ImGui::GetStyle().FramePadding.x * 2.f;
 				ImGui::SetCursorPosX(std::max(ImGui::GetCursorPosX(), ImGui::GetWindowContentRegionMax().x - cancelWidth));
-				if (ImGui::Button("Cancel Bind")) {
+				const bool cancelClicked = ImGui::Button("Cancel Bind");
+				if (cancelClicked || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
 					controllers.learning.clear();
 					bindingPopupActive = false;
 					ImGui::CloseCurrentPopup();
@@ -493,7 +539,7 @@ size_t ofApp::drawParameterPanel() {
 	}
 	ImGui::SetCursorPos(ImVec2(controlsX, origin.y + rowStep));
 	ImGui::AlignTextToFramePadding();
-	ImGui::TextUnformatted(serverLabel);
+	ImGui::TextUnformatted(serverLabel.c_str());
 	ImGui::SameLine();
 	ImGui::SetNextItemWidth(serverDropdownWidth);
 	const bool serverDropdownOpen = ImGui::BeginCombo("##servers", serverPreview.c_str());
@@ -823,8 +869,11 @@ void ofApp::drawParameter(const std::string &name) {
 		}
 		case REMOTEUI_PARAM_FLOAT: {
 			float value = p.floatVal;
+			const bool automated = isTimelinePlaying(name);
+			ImGui::BeginDisabled(automated);
 			if (p.minFloat < p.maxFloat) edited = drawNumericSlider(value, p.minFloat, p.maxFloat, [&] { return ImGui::SliderFloat("##value", &value, p.minFloat, p.maxFloat, "%.4g"); });
 			else edited = ImGui::DragFloat("##value", &value, 0.01f, 0, 0, "%.4g");
+			ImGui::EndDisabled();
 			p.floatVal = value; break;
 		}
 		case REMOTEUI_PARAM_INT: {
@@ -925,25 +974,60 @@ void ofApp::drawParameter(const std::string &name) {
 	ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(.12f + .4f * r + glow * r, .12f + .4f * g + glow * g, .12f + .4f * b + glow * b, 1.f));
 	ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImVec4(.16f + .62f * r + glow * r, .16f + .62f * g + glow * g, .16f + .62f * b + glow * b, 1.f));
 	ImGui::PushStyleColor(ImGuiCol_HeaderActive, ImVec4(.20f + .48f * r + glow * r, .20f + .48f * g + glow * g, .20f + .48f * b + glow * b, 1.f));
-	ImGui::PushClipRect(ImVec2(labelPos.x - halfSpacing, windowPos.y), ImVec2(labelPos.x + clippedLabelWidth + halfSpacing, windowPos.y + windowSize.y), true);
-	const bool labelClicked = ImGui::Selectable("##parameter-label", controllers.learning == name || temporaryHighlight, 0, ImVec2(clippedLabelWidth, ImGui::GetTextLineHeight()));
-	const bool labelHovered = ImGui::IsItemHovered();
-	const ImVec2 itemMin = ImGui::GetItemRectMin();
-	const float textY = itemMin.y + std::floor(style.ItemSpacing.y * .5f);
-	const bool watched = client.isParamWatched(name);
-	viewHasWatchedParams |= watched;
+	const float lineHeight = ImGui::GetTextLineHeight();
 	const float textLeft = labelPos.x + labelPadding;
 	const float textRight = std::max(textLeft, labelPos.x + clippedLabelWidth - labelPadding);
 	const bool missingFromPreset = missingPresetParams.count(name) != 0;
 	const float warningSize = ImGui::GetFontSize();
-	const float labelTextRight = missingFromPreset ? std::max(textLeft, textRight - warningSize - labelPadding) : textRight;
+	const auto *timeline = p.type == REMOTEUI_PARAM_FLOAT ? findFloatTimeline(name) : nullptr;
+	bool timelinePlaying = timeline && isTimelinePlaying(name);
+	const float warningSpace = missingFromPreset ? warningSize + labelPadding : 0.f;
+	const float previewWidth = std::min(warningSize * 3.8f, (textRight - textLeft - warningSpace) * .62f);
+	const bool showPreview = timeline && previewWidth >= lineHeight * 1.45f;
+	const float previewRight = controlStartX + contentWidth + halfSpacing * 0.25f;
+	const float previewLeft = previewRight - previewWidth;
+	const float labelRight = showPreview ? previewLeft - labelPadding : textRight;
+	const float labelTextRight = std::max(textLeft, labelRight - warningSpace);
+	const float labelHitWidth = showPreview ? std::max(1.f, previewLeft - labelPos.x - halfSpacing) : clippedLabelWidth;
+	const float clipRight = showPreview ? previewRight : labelPos.x + clippedLabelWidth + halfSpacing;
+	ImGui::PushClipRect(ImVec2(labelPos.x - halfSpacing, windowPos.y), ImVec2(clipRight, windowPos.y + windowSize.y), true);
+	const bool labelClicked = ImGui::Selectable("##parameter-label", controllers.learning == name || temporaryHighlight, 0,
+		ImVec2(labelHitWidth, lineHeight));
+	const bool labelHovered = ImGui::IsItemHovered();
+	const ImVec2 itemMin = ImGui::GetItemRectMin();
+	ImGui::OpenPopupOnItemClick("parameter-context");
+	const float textY = itemMin.y + std::floor(style.ItemSpacing.y * .5f);
+	const bool watched = client.isParamWatched(name);
+	viewHasWatchedParams |= watched;
+	if (showPreview) {
+		// Reuse the slider's frame height so the preview shares the label's vertical center.
+		const float frameHeight = ImGui::GetFrameHeight();
+		ImGui::SameLine();
+		ImGui::SetCursorScreenPos(ImVec2(previewLeft, labelPos.y));
+		ImGui::BeginDisabled(!receivedFullSync || !client.isReadyToSend());
+		ImGui::PushStyleColor(ImGuiCol_NavCursor, IM_COL32(0, 0, 0, 0));
+		if (ImGui::InvisibleButton(timelinePlaying ? "Pause timeline###timeline-playback" : "Play timeline###timeline-playback",
+			ImVec2(previewWidth, frameHeight), ImGuiButtonFlags_EnableNav)) {
+			if (timelinePlaying) pauseTimeline(name, *timeline);
+			else startTimeline(name, timelinePosition(name, *timeline));
+			timelinePlaying = isTimelinePlaying(name);
+		}
+		ImGui::PopStyleColor();
+		if (ImGui::IsItemVisible()) {
+			drawTimelineSparkline(*ImGui::GetWindowDrawList(), *timeline, ImGui::GetItemRectMin(), ImGui::GetItemRectMax(),
+				timelinePosition(name, *timeline), timelinePlaying, ImGui::IsItemHovered(), ImGui::IsItemActive(),
+				ImGui::IsItemFocused() && ImGui::GetIO().NavVisible);
+		}
+		ImGui::EndDisabled();
+		ImGui::OpenPopupOnItemClick("parameter-context");
+	}
 	ImGui::PushClipRect(ImVec2(textLeft, windowPos.y), ImVec2(labelTextRight, windowPos.y + windowSize.y), true);
 	ImDrawList *drawList = ImGui::GetWindowDrawList();
 	const ImU32 textColor = ImGui::GetColorU32(ImGuiCol_Text);
 	drawList->AddText(ImVec2(textLeft, textY), textColor, name.c_str());
 	ImGui::PopClipRect();
 	if (missingFromPreset && std::sin(ofGetElapsedTimef() * 3.14159265f * 4.f) >= 0.f) {
-		const float x = textRight - warningSize, y = textY;
+		const float x = labelRight - warningSize, y = textY;
 		const ImU32 yellow = IM_COL32(255, 195, 32, 255), dark = IM_COL32(35, 30, 15, 255);
 		drawList->AddTriangleFilled(ImVec2(x + warningSize * .5f, y), ImVec2(x + warningSize, y + warningSize), ImVec2(x, y + warningSize), yellow);
 		drawList->AddLine(ImVec2(x + warningSize * .5f, y + warningSize * .32f), ImVec2(x + warningSize * .5f, y + warningSize * .65f), dark, std::max(1.f, warningSize * .1f));
@@ -970,9 +1054,23 @@ void ofApp::drawParameter(const std::string &name) {
 	ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 1.f);
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.f, 8.f));
 	ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.f, 0.f, 0.f, 1.f));
-	if (ImGui::BeginPopupContextItem("parameter-context")) {
+	if (ImGui::BeginPopup("parameter-context")) {
 		if (ImGui::MenuItem("Copy parameter name"))
 			ImGui::SetClipboardText(name.c_str());
+
+		if (p.type == REMOTEUI_PARAM_FLOAT) {
+			if (ImGui::MenuItem("Edit Timeline", nullptr, false, receivedFullSync && client.isReadyToSend()))
+				openFloatTimeline(name);
+			if (timeline && !showPreview && ImGui::MenuItem(timelinePlaying ? "Pause Timeline" : "Play Timeline",
+				nullptr, false, receivedFullSync && client.isReadyToSend())) {
+				if (timelinePlaying) pauseTimeline(name, *timeline);
+				else startTimeline(name, timelinePosition(name, *timeline));
+			}
+			if (timeline && ImGui::BeginMenu("Parameter Details")) {
+				drawParameterDetails(name, p, false);
+				ImGui::EndMenu();
+			}
+		}
 
 		drawParameterHistoryItem(name, p, false);
 		drawParameterHistoryItem(name, p, true);
@@ -1018,57 +1116,59 @@ void ofApp::drawParameter(const std::string &name) {
 	}
 	ImGui::PopStyleColor();
 	ImGui::PopStyleVar(3);
-	if (labelHovered && !ImGui::IsPopupOpen("parameter-context")) {
+	const bool contextOpen = ImGui::IsPopupOpen("parameter-context");
+	if (labelHovered && !contextOpen) {
 		ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
-
 		if (ImGui::BeginTooltip()) {
-
-			ImGui::Text("Param: \"%s\"",name.c_str());
-			ImGui::Text("Type: %s", paramTypeName(p.type));
-			if (missingFromPreset) ImGui::TextUnformatted("This parameter was not defined in the loaded preset.");
-
-			if (p.type == REMOTEUI_PARAM_FLOAT && p.minFloat < p.maxFloat)
-				ImGui::Text("Range: [%.6g .. %.6g]", p.minFloat, p.maxFloat);
-			else if ((p.type == REMOTEUI_PARAM_INT || p.type == REMOTEUI_PARAM_ENUM) && p.minInt < p.maxInt )
-				ImGui::Text("Range: [%d .. %d]", p.minInt, p.maxInt);
-			else if (p.type == REMOTEUI_PARAM_COLOR){
-				static char hexBuffer[10];
-				std::snprintf(hexBuffer, sizeof(hexBuffer), "#%02X%02X%02X%02X", p.redVal, p.greenVal, p.blueVal, p.alphaVal);
-				ImGui::Text("RGBA hex: %s", hexBuffer);
-			}
-
-			if (changedSinceLoad.count(name) && p.lastModifiedUnix > 0) {
-				const std::time_t modified = static_cast<std::time_t>(p.lastModifiedUnix);
-				if (const std::tm *localTime = std::localtime(&modified)) {
-					char formattedTime[32] = {};
-					if (std::strftime(formattedTime, sizeof(formattedTime), "%H:%M %d %b", localTime))
-						ImGui::Text("Last Modified: %s", formattedTime);
-				}
-			}
-			const auto baseline = changeBaseline.find(name);
-			const bool changed = baseline != changeBaseline.end() && p.type == baseline->second.type && !sameParameterValue(p, baseline->second);
-			if(changed){
-				string tt = "Original Value: " + baseline->second.getValueAsString();
-				ImGui::TextUnformatted(tt.c_str());
-			}
-
-			if (!p.description.empty()) {
-				ImGui::Text("Description: %s", p.description.c_str());
-			}
-
-			if (canBind) {
-				ImGui::Dummy(ImVec2(0.f, ImGui::GetTextLineHeight() * .3f));
-				ImGui::Separator();
-				ImGui::Dummy(ImVec2(0.f, ImGui::GetTextLineHeight() * .2f));
-				ImGui::TextUnformatted("[ Click to bind a MIDI or joystick control ]");
-			}
-
+			drawParameterDetails(name, p, canBind);
 			ImGui::EndTooltip();
 		}
 	}
 
 	if (edited) sendEditedParam(name, p);
 	ImGui::PopID();
+}
+
+void ofApp::drawParameterDetails(const std::string &name, const RemoteUIParam &p, bool canBind) {
+	ImGui::Text("Param: \"%s\"",name.c_str());
+	ImGui::Text("Type: %s", paramTypeName(p.type));
+	if (missingPresetParams.count(name)) ImGui::TextUnformatted("This parameter was not defined in the loaded preset.");
+
+	if (p.type == REMOTEUI_PARAM_FLOAT && p.minFloat < p.maxFloat)
+		ImGui::Text("Range: [%.6g .. %.6g]", p.minFloat, p.maxFloat);
+	else if ((p.type == REMOTEUI_PARAM_INT || p.type == REMOTEUI_PARAM_ENUM) && p.minInt < p.maxInt )
+		ImGui::Text("Range: [%d .. %d]", p.minInt, p.maxInt);
+	else if (p.type == REMOTEUI_PARAM_COLOR){
+		static char hexBuffer[10];
+		std::snprintf(hexBuffer, sizeof(hexBuffer), "#%02X%02X%02X%02X", p.redVal, p.greenVal, p.blueVal, p.alphaVal);
+		ImGui::Text("RGBA hex: %s", hexBuffer);
+	}
+
+	if (changedSinceLoad.count(name) && p.lastModifiedUnix > 0) {
+		const std::time_t modified = static_cast<std::time_t>(p.lastModifiedUnix);
+		if (const std::tm *localTime = std::localtime(&modified)) {
+			char formattedTime[32] = {};
+			if (std::strftime(formattedTime, sizeof(formattedTime), "%H:%M %d %b", localTime))
+				ImGui::Text("Last Modified: %s", formattedTime);
+		}
+	}
+	const auto baseline = changeBaseline.find(name);
+	const bool changed = baseline != changeBaseline.end() && p.type == baseline->second.type && !sameParameterValue(p, baseline->second);
+	if(changed){
+		string tt = "Original Value: " + baseline->second.getValueAsString();
+		ImGui::TextUnformatted(tt.c_str());
+	}
+
+	if (!p.description.empty()) {
+		ImGui::Text("Description: %s", p.description.c_str());
+	}
+
+	if (canBind) {
+		ImGui::Dummy(ImVec2(0.f, ImGui::GetTextLineHeight() * .3f));
+		ImGui::Separator();
+		ImGui::Dummy(ImVec2(0.f, ImGui::GetTextLineHeight() * .2f));
+		ImGui::TextUnformatted("[ Click to bind a MIDI or joystick control ]");
+	}
 }
 
 void ofApp::sendParameterValue(const std::string &name, const RemoteUIParam &param) {

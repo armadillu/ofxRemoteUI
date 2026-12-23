@@ -4,6 +4,7 @@
 #include "ofxRemoteUIClient.h"
 #include "ofxRemoteUIClient_ImGui.h"
 #include "ControllerBindings.h"
+#include "FloatTimeline.h"
 
 #include <array>
 #include <deque>
@@ -58,6 +59,50 @@ private:
 	void drawSettingsPanel();
 	void drawAboutPanel();
 	void drawBindingsPanel();
+	void drawFloatTimeline();
+	void drawParameterDetails(const std::string &name, const RemoteUIParam &parameter, bool canBind);
+	const FloatTimeline *findFloatTimeline(const std::string &name) const;
+	using TimelineClock = std::chrono::steady_clock;
+	enum class TimelineTransport { Play, Pause, Restart };
+	struct TimelineMenuState {
+		bool canPlay = false, canPause = false, canRestart = false;
+	};
+	TimelineMenuState timelineMenuState();
+	void controlAllTimelines(TimelineTransport command);
+	void startTimeline(const std::string &name, double position, TimelineClock::time_point now = TimelineClock::now());
+	void pauseTimeline(const std::string &name, const FloatTimeline &curve, TimelineClock::time_point now = TimelineClock::now());
+	double timelinePosition(const std::string &name, const FloatTimeline &curve, TimelineClock::time_point now = TimelineClock::now()) const;
+	void openFloatTimeline(const std::string &name);
+	bool isTimelinePlaying(const std::string &name) const;
+	void stopTimeline(const std::string &name);
+	void updateFloatTimelines(std::chrono::steady_clock::time_point now);
+	void loadFloatTimelines();
+	void saveFloatTimelines();
+	void importFloatTimeline(FloatTimeline &timeline);
+	void exportFloatTimeline(const FloatTimeline &timeline);
+	void timelineEdited();
+	struct TimelinePlayback {
+		TimelineClock::time_point start, nextSend;
+	};
+	std::unordered_map<std::string, std::unordered_map<std::string, FloatTimeline>> floatTimelines;
+	std::unordered_map<std::string, TimelinePlayback> playingTimelines;
+	std::unordered_map<std::string, double> timelinePositions;
+	std::string timelineParameter;
+	std::string timelineFileError;
+	std::string timelineOperationError;
+	bool timelineOpen = false;
+	bool timelineFocus = false;
+	bool timelinesDirty = false;
+	bool timelineStoreReadable = true;
+	TimelineClock::time_point timelineSaveAfter{};
+	double timelinePreviewTime = 0;
+	std::vector<std::size_t> timelineSelectedKeys;
+	enum class TimelineDrag { None, Keys, SelectionBox, IncomingHandle, OutgoingHandle, Playhead };
+	TimelineDrag timelineDrag = TimelineDrag::None;
+	std::size_t timelineDragHandleKey = 0;
+	glm::vec2 timelineDragOrigin{};
+	std::vector<glm::dvec2> timelineDragKeyPositions;
+	double timelineDragValueMin = 0, timelineDragValueMax = 1;
 	void applyControllerInput(const std::string &name, const ControllerBindings::Input &event);
 	void blinkBoundParameters(bool midi);
 	void toggleAllGroups();

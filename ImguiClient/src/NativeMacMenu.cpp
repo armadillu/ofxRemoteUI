@@ -13,12 +13,12 @@
 namespace NativeMacMenu {
 static Action action;
 static id target = nil;
-static id roots[4] = {nil, nil, nil, nil};
+static id roots[5] = {};
 static id hostWindowsMenu = nil;
 static id aboutItem = nil;
 static id previousAboutTarget = nil;
 static SEL previousAboutAction = nullptr;
-static id items[AboutPanel + 1] = {};
+static id items[RestartAllTimelines + 1] = {};
 
 template<typename R, typename... A> R send(id object, const char *selector, A... args) {
     return reinterpret_cast<R (*)(id, SEL, A...)>(objc_msgSend)(object, sel_registerName(selector), args...);
@@ -63,11 +63,14 @@ static id makeMenu(const char *title, int index, id mainMenu) {
     roots[index] = root;
     return menu;
 }
-static void add(id menu, const char *title, Command command, const char *key = "", bool shift = false) {
+static void add(id menu, const char *title, Command command, const char *key = "", bool shift = false, bool option = false) {
     id item = send<id>(send<id>((id)objc_getClass("NSMenuItem"), "alloc"), "initWithTitle:action:keyEquivalent:", string(title), sel_registerName("remoteUIAction:"), string(key));
     send<void>(item, "setTarget:", target);
     send<void>(item, "setTag:", (long)command);
-    if (shift) send<void>(item, "setKeyEquivalentModifierMask:", (unsigned long)((1UL << 20) | (1UL << 17)));
+    if (shift || option) {
+        const unsigned long modifiers = (1UL << 20) | (shift ? 1UL << 17 : 0) | (option ? 1UL << 19 : 0);
+        send<void>(item, "setKeyEquivalentModifierMask:", modifiers);
+    }
     send<void>(menu, "addItem:", item);
     items[command] = item;
     send<void>(item, "release");
@@ -91,7 +94,7 @@ bool setup(Action handler) {
     if (!hostWindowsMenu) hostWindowsMenu = findMenu(mainMenu, "Window");
     if (!hostWindowsMenu) hostWindowsMenu = findMenu(mainMenu, "Windows");
     if (!hostWindowsMenu) {
-        hostWindowsMenu = makeMenu("Window", 3, mainMenu);
+        hostWindowsMenu = makeMenu("Window", 4, mainMenu);
         send<void>(app, "setWindowsMenu:", hostWindowsMenu);
     }
     Class cls = objc_getClass("RemoteUIImGuiMenuTarget");
@@ -146,7 +149,12 @@ bool setup(Action handler) {
     add(hostWindowsMenu, "Action Log", ActivityPanel, "1");
     add(hostWindowsMenu, "Server Log", ServerLogPanel, "2");
     add(hostWindowsMenu, "Controller Bindings", BindingsPanel, "3");
-    id developer = makeMenu("Developer", 2, mainMenu);
+    id timeline = makeMenu("Timeline", 2, mainMenu);
+    add(timeline, "Play All", PlayAllTimelines, "p", false, true);
+    add(timeline, "Pause All", PauseAllTimelines, "u", false, true);
+    add(timeline, "Restart All", RestartAllTimelines, "r", false, true);
+    updateTimeline(false, false, false);
+    id developer = makeMenu("Developer", 3, mainMenu);
     add(developer, "ImGui Demo", ImGuiDemoPanel);
     add(developer, "ImGui Style Editor", StyleEditorPanel);
     add(developer, "Metrics / Debugger", MetricsDebuggerPanel);
@@ -158,7 +166,7 @@ bool setup(Action handler) {
         if (send<id>(root, "submenu") == hostWindowsMenu) { windowIndex = static_cast<long>(i); break; }
     }
     if (windowIndex >= 0) {
-        for (int i = 0; i < 3; ++i) send<void>(mainMenu, "removeItem:", roots[i]);
+        for (int i = 0; i < 4; ++i) send<void>(mainMenu, "removeItem:", roots[i]);
         menuItems = send<id>(mainMenu, "itemArray");
         const unsigned long reorderedCount = send<unsigned long>(menuItems, "count");
         windowIndex = -1;
@@ -168,9 +176,7 @@ bool setup(Action handler) {
         }
     }
     if (windowIndex >= 0) {
-        send<void>(mainMenu, "insertItem:atIndex:", roots[0], windowIndex);
-        send<void>(mainMenu, "insertItem:atIndex:", roots[1], windowIndex + 1);
-        send<void>(mainMenu, "insertItem:atIndex:", roots[2], windowIndex + 2);
+        for (int i = 0; i < 4; ++i) send<void>(mainMenu, "insertItem:atIndex:", roots[i], windowIndex + i);
     }
     return true;
 }
@@ -189,6 +195,12 @@ void update(bool connected, bool activity, bool serverLog, bool preferences, boo
     send<void>(items[HighlightChanged], "setState:", (long)(highlightChanged ? 1 : 0));
     const bool states[] = {activity, serverLog, preferences, bindings};
     for (int i = 0; i < 4; ++i) send<void>(items[ActivityPanel + i], "setState:", (long)(states[i] ? 1 : 0));
+}
+void updateTimeline(bool canPlay, bool canPause, bool canRestart) {
+    if (!target) return;
+    send<void>(items[PlayAllTimelines], "setEnabled:", canPlay);
+    send<void>(items[PauseAllTimelines], "setEnabled:", canPause);
+    send<void>(items[RestartAllTimelines], "setEnabled:", canRestart);
 }
 void shutdown() {
     if (!target) return;
