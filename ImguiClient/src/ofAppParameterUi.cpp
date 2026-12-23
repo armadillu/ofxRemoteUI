@@ -950,7 +950,7 @@ void ofApp::drawParameter(const std::string &name) {
 	ImGui::AlignTextToFramePadding();
 	const bool blinkBinding = blinkingBoundParams.count(name) != 0;
 	const bool temporaryHighlight = blinkBinding || diffParams.count(name);
-	const bool highlightLabel = temporaryHighlight || (highlightChangesSinceLoad && changedSinceLoad.count(name));
+	const bool showChangeMarker = highlightChangesSinceLoad && changedSinceLoad.count(name);
 	const float r = p.a ? p.r / 255.f : .5f, g = p.a ? p.g / 255.f : .5f, b = p.a ? p.b / 255.f : .5f;
 	float highlightPulse = 0.f;
 	if (blinkBinding) {
@@ -960,9 +960,6 @@ void ofApp::drawParameter(const std::string &name) {
 		// Pulse between white and a light tint of the parameter color.
 		highlightPulse = .5f + .5f * std::sin(3.0f * ofGetElapsedTimef() * 3.14159265f);
 		ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.f - .3f * (1.f - r) * highlightPulse, 1.f - .3f * (1.f - g) * highlightPulse, 1.f - .3f * (1.f - b) * highlightPulse, 1.f));
-	} else if (highlightLabel) { //shows a param is dirty
-		float d = 0.6f + .4f * changedHighlightPulse;
-		ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, d, d, 1.0f));
 	}
 	const ImVec2 labelPos = ImGui::GetCursorScreenPos();
 	const float halfSpacing = style.ItemSpacing.x * .5f;
@@ -1034,9 +1031,22 @@ void ofApp::drawParameter(const std::string &name) {
 		drawList->AddCircleFilled(ImVec2(x + warningSize * .5f, y + warningSize * .79f), std::max(1.f, warningSize * .06f), dark);
 	}
 	ImGui::PopClipRect();
-	if (watched) { //draw blinking dot
-		const float radius = ImGui::GetFontSize() * .15f;
-		const ImVec2 center(labelPos.x - radius, textY + ImGui::GetFontSize() * .5f);
+	const float markerY = textY + lineHeight * .5f;
+	const float markerRadius = lineHeight * .18f;
+	const float markerGap = std::max(1.f, lineHeight * .09f);
+	const float markerX = textLeft - markerGap - markerRadius;
+	if (showChangeMarker) {
+		const ImU32 color = ImGui::GetColorU32(ImVec4(1.f, .60f, .60f, .15f + .85f * changedHighlightPulse));
+		const float dx = markerRadius * .5f, dy = markerRadius * .866f;
+		const float thickness = std::max(1.f, lineHeight * .08f);
+		drawList->AddLine(ImVec2(markerX - markerRadius, markerY), ImVec2(markerX + markerRadius, markerY), color, thickness);
+		drawList->AddLine(ImVec2(markerX - dx, markerY - dy), ImVec2(markerX + dx, markerY + dy), color, thickness);
+		drawList->AddLine(ImVec2(markerX - dx, markerY + dy), ImVec2(markerX + dx, markerY - dy), color, thickness);
+	}
+	if (watched) {
+		const float radius = lineHeight * .15f;
+		const float watchX = showChangeMarker ? markerX - markerRadius - markerGap - radius : labelPos.x - radius;
+		const ImVec2 center(watchX, markerY);
 		const float pulse = .5f + .5f * std::sin(ofGetElapsedTimef() * 10.f);
 		const ImU32 starColor = ImGui::GetColorU32(ImVec4(.35f + .55f * r, .35f + .55f * g, .35f + .55f * b, pulse));
 		drawList->AddCircleFilled(center, radius, starColor, 10);
@@ -1048,7 +1058,7 @@ void ofApp::drawParameter(const std::string &name) {
 		controllers.beginLearn(name);
 		bindingPopupRequested = true;
 	}
-	if (highlightLabel) ImGui::PopStyleColor();
+	if (temporaryHighlight) ImGui::PopStyleColor();
 	ImGui::PopFont();
 	ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, 8.f);
 	ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 1.f);
