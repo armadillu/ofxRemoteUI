@@ -384,6 +384,7 @@ void ofApp::savePreferences() const {
 		out << "lastConnectedServer=" << std::quoted(lastConnectedHost) << ' ' << lastConnectedPort << '\n';
 	}
 	out << "highlightChangesSinceLoad=" << (highlightChangesSinceLoad ? 1 : 0) << '\n';
+	out << "colorParamsUseHsv=" << (colorParamsUseHsv ? 1 : 0) << '\n';
 	out << "windowOpacity=" << windowOpacity << '\n';
 	out << "scrollWheelGain=" << scrollWheelGain << '\n';
 	if (controllers.preferSdlJoystick.has_value()) {
@@ -414,6 +415,8 @@ void ofApp::loadPreferences() {
 	while (std::getline(in, option)) {
 		if (option == "highlightChangesSinceLoad=1") highlightChangesSinceLoad = true;
 		else if (option == "highlightChangesSinceLoad=0") highlightChangesSinceLoad = false;
+		else if (option == "colorParamsUseHsv=1") colorParamsUseHsv = true;
+		else if (option == "colorParamsUseHsv=0") colorParamsUseHsv = false;
 		else if (option == "joystickBackend=SDL") controllers.preferSdlJoystick = true;
 		else if (option == "joystickBackend=GLFW") controllers.preferSdlJoystick = false;
 		else if (option.starts_with("lastConnectedServer=")) {

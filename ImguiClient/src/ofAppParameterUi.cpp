@@ -28,7 +28,7 @@ static bool drawControlAtHeight(float height, float y, DrawControl drawControl) 
 	return activated;
 }
 
-static bool drawColorEditor(float color[4], float width) {
+static bool drawColorEditor(float color[4], float width, bool useHsv) {
 	const auto &style = ImGui::GetStyle();
 	const float height = ImGui::GetFrameHeight();
 	const float spacing = style.ItemInnerSpacing.x;
@@ -37,8 +37,13 @@ static bool drawColorEditor(float color[4], float width) {
 	bool changed = false;
 
 	auto drawChannels = [&] {
+		ImGui::PushFont(nullptr, style.FontSizeBase * .83f);
+		ImGui::PushStyleVarY(ImGuiStyleVar_FramePadding, std::max(0.f, (height - ImGui::GetFontSize()) * .5f));
 		ImGui::SetNextItemWidth(std::max(1.f, width - swatchWidth - spacing));
-		changed |= ImGui::ColorEdit4("##value", color, ImGuiColorEditFlags_NoSmallPreview);
+		changed |= ImGui::ColorEdit4("##value", color, ImGuiColorEditFlags_NoSmallPreview |
+			(useHsv ? ImGuiColorEditFlags_DisplayHSV : ImGuiColorEditFlags_DisplayRGB));
+		ImGui::PopStyleVar();
+		ImGui::PopFont();
 	};
 	auto drawSwatch = [&] {
 		const auto previewFlags = options & (ImGuiColorEditFlags_AlphaOpaque | ImGuiColorEditFlags_AlphaNoBg |
@@ -873,7 +878,7 @@ void ofApp::drawParameter(const std::string &name) {
 			const float inset = (frameHeight - colorHeight) * .5f;
 			const float leftInset = std::min(inset, std::max(0.f, controlWidth - 1.f));
 			ImGui::SetCursorPosX(ImGui::GetCursorPosX() + leftInset);
-			if (drawControlAtHeight(colorHeight, rowPos.y + inset, [&] { return drawColorEditor(color, controlWidth - leftInset); })) {
+			if (drawControlAtHeight(colorHeight, rowPos.y + inset, [&] { return drawColorEditor(color, controlWidth - leftInset, colorParamsUseHsv); })) {
 				p.redVal = (unsigned char)(ofClamp(color[0], 0.f, 1.f) * 255.f + .5f);
 				p.greenVal = (unsigned char)(ofClamp(color[1], 0.f, 1.f) * 255.f + .5f);
 				p.blueVal = (unsigned char)(ofClamp(color[2], 0.f, 1.f) * 255.f + .5f);

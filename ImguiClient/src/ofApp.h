@@ -130,6 +130,7 @@ private:
 	bool highlightChangesSinceLoad = false;
 	bool alwaysOnTop = false;
 	bool showSettings = false;
+	bool colorParamsUseHsv = false;
 	bool showAbout = false;
 	bool aboutIconLoaded = false;
 	ofTexture aboutIcon;

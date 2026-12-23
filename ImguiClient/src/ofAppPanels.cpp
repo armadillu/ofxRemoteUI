@@ -83,7 +83,7 @@ void ofApp::drawServerLogPanel() {
 }
 
 void ofApp::drawSettingsPanel() {
-	ImGui::SetNextWindowSize(ImVec2(350, 400), ImGuiCond_Always);
+	ImGui::SetNextWindowSize(ImVec2(350, 425), ImGuiCond_Always);
 	prepareSecondaryWindow();
 	if (!ImGui::Begin("Settings", &showSettings, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoResize)) { ImGui::End(); return; }
 	framedCheckbox("Auto-connect to new servers", &autoConnectToNewServers);
@@ -93,6 +93,7 @@ void ofApp::drawSettingsPanel() {
 	if (framedCheckbox("Always on top", &alwaysOnTop)) setAlwaysOnTop(alwaysOnTop);
 	framedCheckbox("External buttons toggle", &controllers.toggleButtons);
 	framedCheckbox("Color knobs control alpha", &controllers.colorControlsAlpha);
+	framedCheckbox("Show color parameters as HSVA", &colorParamsUseHsv);
 	framedCheckbox("Highlight changes after loading presets", &highlightPresetDiff);
 	framedCheckbox("Auto-scroll logs", &autoScrollLog);
 	ImGui::SliderFloat("Scroll wheel gain", &scrollWheelGain, 0.1f, 10.f, "%.1fx");

@@ -212,6 +212,8 @@ When the disconnected client regains focus, it tries the last server that succes
 
 ### Editing and temporary slots
 
+In Settings, enable **Show color parameters as HSVA** to display color parameter channels as hue, saturation, value and alpha. Disable it to display RGBA. Use **Save preferences** to retain the choice across launches.
+
 Connect with the button or Cmd+K on macOS and Ctrl+K elsewhere. Both use the current Host and Port fields. Filtering temporarily reveals matches in collapsed groups. Matching a group title shows its entire group. Clear the filter to restore the previous layout. String edits apply on Enter, Tab or clicking away.
 
 The bottom-right count shows how many parameter values differ from the first sync or the last acknowledged **Save Current Values to Server**. It includes changes received from the server. Saving a named preset or capturing a slot leaves this baseline intact.
