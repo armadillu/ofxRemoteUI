@@ -1419,6 +1419,8 @@ bool ofxRemoteUIServer::_keyPressed(ofKeyEventArgs &e){
 
 			case '+': setBuiltInUiScale(builtInClient.getScale() + 0.1f); break;
 			case '-': setBuiltInUiScale(MAX(builtInClient.getScale() - 0.1f, 0.5f)); break;
+			case '[': builtInClient.adjustColumnWidth(-20); break;
+			case ']': builtInClient.adjustColumnWidth(20); break;
 			case '.': builtInClient.scrollColumns(1); break;
 			case ',': builtInClient.scrollColumns(-1); break;
 			case OF_KEY_LEFT:

@@ -317,7 +317,7 @@ There is a setting in the OSX client that allows for it to automatically connect
 
 RUI_SETUP() assigns a random port the first time the app is launched, and it uses that same port on successive launches. You can also manually specify a port by supplying it RUI_SETUP(10000);
 
-ofxRemoteUIServer listens for the keyDown event, and if "tab" is pressed, it displays a built-in client with some basic features. You can interact with the built-in client using arrow keys, return, and some other keystrokes depending on the context. Read the on-screen help at the bottom.
+ofxRemoteUIServer listens for the keyDown event, and if "tab" is pressed, it displays a built-in client with some basic features. You can interact with the built-in client using arrow keys, return, and some other keystrokes depending on the context. Read the on-screen help at the bottom. Press **[** or **]** to decrease or increase the column width, making room for longer parameter names.
 
 The built-in UI can be set to draw in any scale (useful for retina screens) by using:
 ```

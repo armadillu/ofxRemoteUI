@@ -246,8 +246,8 @@ void ofxRemoteUIBuiltInClient::drawOverlay(const View &view, int screenW, int sc
 		std::string instructions = "ofxRemoteUI built in client. " + reachableAt +
 		"\nPress 's' to save current config, 'S' to make a new preset.\n" +
 		"Press 'r' to restore all params's launch state. '+'/'-' to set UI Scale. 'N' to toggle screen notif.\n" +
-		"Press Arrow Keys to edit values. SPACEBAR + Arrow Keys for bigger increments. ',' and '.' Keys to scroll.\n" +
-		"Press 'w' to toggle watch. Press 'TAB' to hide. Press 'RETURN' to cycle RGBA comp.";
+		"Press Arrow Keys to edit values. SPACEBAR + Arrow Keys for bigger increments. '['/']' to resize columns.\n" +
+		"','/'.' to scroll. 'w' to toggle watch. 'TAB' to hide. 'RETURN' to cycle RGBA comp.";
 		#ifndef NO_RUI_WEB_INTERFACE
 		instructions += " Press 'c' to launch a web client.";
 		#endif
@@ -491,6 +491,10 @@ void ofxRemoteUIBuiltInClient::drawNotifications(const View &view, ofxRemoteUISi
 void ofxRemoteUIBuiltInClient::setColumnWidth(int w){
 	if(fabs(uiColumnWidth - w) >= 0.1) clearLayout();
 	uiColumnWidth = w;
+}
+
+void ofxRemoteUIBuiltInClient::adjustColumnWidth(int delta){
+	setColumnWidth(MAX(100, static_cast<int>(uiColumnWidth) + delta));
 }
 
 void ofxRemoteUIBuiltInClient::setScale(float s, ofxRemoteUISimpleNotifications &onScreenNotifications){

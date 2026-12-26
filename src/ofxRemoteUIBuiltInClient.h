@@ -47,6 +47,7 @@ public:
 	void scrollColumns(int columns);
 
 	void setColumnWidth(int w);
+	void adjustColumnWidth(int delta);
 	void setScale(float s, ofxRemoteUISimpleNotifications &notifications);
 	void setScreenHeight(int h);
 	void setScreenWidth(int w);
