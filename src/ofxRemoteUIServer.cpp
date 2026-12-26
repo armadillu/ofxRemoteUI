@@ -53,6 +53,9 @@
 
 #ifdef OF_AVAILABLE
 #include "ofxRemoteUIBuiltInClient.inl"
+#ifdef RUI_HAS_BUILT_IN_IMGUI
+#include "ofxRemoteUIBuiltInImGui.inl"
+#endif
 #endif
 
 using namespace std;
@@ -132,6 +135,9 @@ ofxRemoteUIServer::ofxRemoteUIServer(){
 }
 
 ofxRemoteUIServer::~ofxRemoteUIServer(){
+	#ifdef RUI_HAS_BUILT_IN_IMGUI
+	finishBuiltInImGui();
+	#endif
 	RLOG_NOTICE << "~ofxRemoteUIServer()" ;
 	#ifdef OF_AVAILABLE
 	ofRemoveListener(eventShowParamUpdateNotification, this, &ofxRemoteUIServer::onShowParamUpdateNotification);
@@ -1224,6 +1230,9 @@ void ofxRemoteUIServer::setup(int port_, float updateInterval_){
 
 #ifdef OF_AVAILABLE
 void ofxRemoteUIServer::_appExited(ofEventArgs &e){
+	#ifdef RUI_HAS_BUILT_IN_IMGUI
+	finishBuiltInImGui();
+	#endif
 	if(!enabled) return;
 	RLOG_NOTICE << "Closing ofxRemoteUIServer...";
 	OFX_REMOTEUI_SERVER_CLOSE();		//stop the server
@@ -1243,6 +1252,15 @@ void ofxRemoteUIServer::_appExited(ofEventArgs &e){
 
 
 bool ofxRemoteUIServer::_keyPressed(ofKeyEventArgs &e){
+	#ifdef RUI_HAS_BUILT_IN_IMGUI
+	if (!headlessMode && e.key == showInterfaceKey && e.hasModifier(OF_KEY_SHIFT)) {
+		showBuiltInImGui = !showBuiltInImGui;
+		showUI = showBuiltInImGui;
+		if (showBuiltInImGui) refreshPresetsCache();
+		return true;
+	}
+	if (showBuiltInImGui) return false;
+	#endif
 
 	if (showUI){
 		switch(e.key){ //you can save current config from tab screen by pressing s
@@ -1507,6 +1525,13 @@ bool ofxRemoteUIServer::_keyPressed(ofKeyEventArgs &e){
 
 
 void ofxRemoteUIServer::toggleBuiltInClientUI(){
+	#ifdef RUI_HAS_BUILT_IN_IMGUI
+	if (showBuiltInImGui) {
+		showBuiltInImGui = false;
+		showUI = false;
+		return;
+	}
+	#endif
 	if (builtInClient.getAlpha() < 1.0f && showUI){
 		builtInClient.setAlpha(1.0f);
 		showUI = false;
@@ -1606,11 +1631,19 @@ void ofxRemoteUIServer::_update(ofEventArgs &e){
 }
 
 void ofxRemoteUIServer::draw(int x, int y){
-	if(headlessMode || !enabled) return;
+	if (headlessMode) return;
+	bool showOverlay = showUI;
+	#ifdef RUI_HAS_BUILT_IN_IMGUI
+	if (showBuiltInImGui) {
+		drawBuiltInImGui();
+		showOverlay = showUI && !showBuiltInImGui;
+	}
+	#endif
+	if (!enabled) return;
 
 	std::lock_guard<std::recursive_mutex> lock(dataMutex);
 	builtInClient.draw({
-		showUI, showUIduringEdits, drawNotifications,
+		showOverlay, showUIduringEdits, drawNotifications,
 		selectedItem, selectedPreset, selectedGroupPreset, selectedColorComp,
 		computerIP, port,
 		#ifndef NO_RUI_WEB_INTERFACE

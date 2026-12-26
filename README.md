@@ -319,6 +319,10 @@ RUI_SETUP() assigns a random port the first time the app is launched, and it use
 
 ofxRemoteUIServer listens for the keyDown event, and if "tab" is pressed, it displays a built-in client with some basic features. You can interact with the built-in client using arrow keys, return, and some other keystrokes depending on the context. Read the on-screen help at the bottom. Press **[** or **]** to decrease or increase the column width, making room for longer parameter names.
 
+Add ofxDearImGui to your desktop openFrameworks target to enable the optional ImGui built-in client. With its header on the include path, **Shift+Tab** (or Shift plus your configured interface key) opens or hides the ImGui window. The window's close button also hides it. **Tab** opens the keyboard overlay. The ImGui window edits the app's shared values directly and uses the same global and group preset files as the keyboard overlay. Widen the window to show more columns. Groups stay together as the layout reflows. Use the preset dropdown to load and **+** to save.
+
+Use a GLFW window with OpenGL 3.2 or newer. The client joins your app's ImGui frame when a context already exists, or starts its own when you first open it. To use the standalone client's font in the built-in window, copy `ImguiClient/bin/data/fonts/Rubik-Regular.ttf` into your app's `bin/data/fonts`. If your app owns the ImGui context, set Rubik as its default font with ofxDearImGui.
+
 The built-in UI can be set to draw in any scale (useful for retina screens) by using:
 ```
 RUI_GET_INSTANCE()->setBuiltInUiScale(scale);

@@ -49,6 +49,13 @@
 
 #ifdef OF_AVAILABLE
 #include "ofxRemoteUIBuiltInClient.h"
+
+#if defined(__has_include) && !defined(TARGET_OF_IOS) && !defined(TARGET_ANDROID)
+	#if __has_include("ofxDearImGui.h")
+		#define RUI_HAS_BUILT_IN_IMGUI
+		#include "ofxDearImGui.h"
+	#endif
+#endif
 #endif
 
 #define BG_COLOR_ALPHA			55
@@ -395,6 +402,21 @@ protected:
 
 	int														selectedItem;
 	ofxRemoteUIBuiltInClient builtInClient;
+	#ifdef RUI_HAS_BUILT_IN_IMGUI
+	void drawBuiltInImGui();
+	void drawBuiltInImGuiWindow();
+	void detachBuiltInImGui();
+	void finishBuiltInImGui();
+	ofxDearImGui builtInImGui;
+	ImGuiContext *builtInImGuiContext = nullptr;
+	ImGuiContext *hostImGuiContext = nullptr;
+	unsigned int hostImGuiFrameHook = 0;
+	unsigned int hostImGuiShutdownHook = 0;
+	bool showBuiltInImGui = false;
+	char builtInImGuiFilter[256] = {};
+	char builtInImGuiPresetName[256] = {};
+	std::unordered_map<std::string, std::string> builtInImGuiSelectedPresets;
+	#endif
 	ofxRemoteUISimpleNotifications							onScreenNotifications;
 
 	std::vector<std::string>										presetsCached; //for the built in client

@@ -226,6 +226,9 @@ void ofxRemoteUIBuiltInClient::drawOverlay(const View &view, int screenW, int sc
 	int bottomBarHeight = lineH * 4.25;
 	#ifdef USE_OFX_SLUG
 	if(fontRenderer == RENDER_WITH_OFXSLUG) bottomBarHeight = lineH * 5.25f;
+	#ifdef RUI_HAS_BUILT_IN_IMGUI
+	bottomBarHeight += lineH;
+	#endif
 	#endif
 	int frameNum = ofGetFrameNum();
 	const bool blinkOn = (ofGetElapsedTimeMillis() * 20 / 1000) % 2 == 0;
@@ -250,6 +253,9 @@ void ofxRemoteUIBuiltInClient::drawOverlay(const View &view, int screenW, int sc
 		"','/'.' to scroll. 'w' to toggle watch. 'TAB' to hide. 'RETURN' to cycle RGBA comp.";
 		#ifndef NO_RUI_WEB_INTERFACE
 		instructions += " Press 'c' to launch a web client.";
+		#endif
+		#ifdef RUI_HAS_BUILT_IN_IMGUI
+		instructions += "\nHold Shift with the interface key to open the ImGui client.";
 		#endif
 
 		drawString(instructions,
