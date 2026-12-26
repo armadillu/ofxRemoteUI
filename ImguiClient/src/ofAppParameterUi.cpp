@@ -168,10 +168,9 @@ size_t ofApp::drawParameterPanel() {
 	ImGui::TextUnformatted("Global Presets");
 	const float presetButtonWidths = ImGui::CalcTextSize("+").x + ImGui::CalcTextSize("-").x + 4.f * ImGui::GetStyle().FramePadding.x;
 	ImGui::SetNextItemWidth(std::max(1.f, ImGui::GetContentRegionAvail().x - presetButtonWidths - 2.f * ImGui::GetStyle().ItemSpacing.x));
-	const auto presets = client.getPresetsList();
 	ImGui::SetNextWindowSizeConstraints(ImVec2(0.f, 0.f), ImVec2(FLT_MAX, viewport->WorkSize.y * (2.f / 3.f)));
 	if (ImGui::BeginCombo("##preset", selectedPreset.empty() ? "No preset" : selectedPreset.c_str(), ImGuiComboFlags_HeightLargest)) {
-		for (const auto &preset : presets) if (preset != OFXREMOTEUI_NO_PRESETS && preset.find('/') == std::string::npos && ImGui::Selectable(preset.c_str(), selectedPreset == preset)) applyPreset(preset);
+		for (const auto &preset : client.getPresetsList()) if (preset != OFXREMOTEUI_NO_PRESETS && preset.find('/') == std::string::npos && ImGui::Selectable(preset.c_str(), selectedPreset == preset)) applyPreset(preset);
 		ImGui::EndCombo();
 	}
 	ImGui::SameLine();
@@ -334,27 +333,28 @@ size_t ofApp::drawParameterPanel() {
 		}
 		if (!pendingText.empty()) ImGui::TextDisabled("%s", pendingText.c_str());
 		ImGui::PushStyleVarY(ImGuiStyleVar_ItemSpacing, 2.0f);
-		std::vector<std::vector<size_t>> blocks;
-		for (size_t index : visible) {
-			if (blocks.empty() || parameters[index].type == REMOTEUI_PARAM_SPACER) blocks.emplace_back();
-			blocks.back().push_back(index);
+		std::vector<size_t> blockStarts;
+		for (size_t row = 0; row < visible.size(); ++row) {
+			if (row == 0 || parameters[visible[row]].type == REMOTEUI_PARAM_SPACER) blockStarts.push_back(row);
 		}
+		const size_t blockCount = blockStarts.size();
+		blockStarts.push_back(visible.size());
 		// Keep each group intact and give its header, preset controls and slider
 		// enough room before adding another column. Larger parameter text needs
 		// proportionally more space, while the fixed group controls set a minimum.
 		const float defaultRowHeight = ImGui::GetFontSize() / .8f + 2.f;
 		const float effectiveRowHeight = rowHeight > 0.f ? rowHeight : defaultRowHeight;
 		const float minimumColumnWidth = 160.f + (columnBaseWidth - 160.f) * effectiveRowHeight / defaultRowHeight;
-		const int columnCount = std::max(1, std::min(static_cast<int>(blocks.size()), static_cast<int>(ImGui::GetContentRegionAvail().x / minimumColumnWidth)));
+		const int columnCount = std::max(1, std::min(static_cast<int>(blockCount), static_cast<int>(ImGui::GetContentRegionAvail().x / minimumColumnWidth)));
 		if (columnCount > 1) ImGui::Columns(columnCount, "parameter-columns", false);
 		std::vector<size_t> columnStarts;
-		size_t remainingRows = visible.size() + blocks.size(), rowsInColumn = 0;
+		size_t remainingRows = visible.size() + blockCount, rowsInColumn = 0;
 		int columnsRemaining = columnCount;
-		for (size_t i = 0; i < blocks.size(); ++i) {
-			const size_t blockRows = blocks[i].size() + 1; // Include spacing between groups.
+		for (size_t i = 0; i < blockCount; ++i) {
+			const size_t blockRows = blockStarts[i + 1] - blockStarts[i] + 1; // Include spacing between groups.
 			if (rowsInColumn && columnsRemaining > 1) {
 				const double target = static_cast<double>(remainingRows) / columnsRemaining;
-				const bool mustAdvance = blocks.size() - i == static_cast<size_t>(columnsRemaining - 1);
+				const bool mustAdvance = blockCount - i == static_cast<size_t>(columnsRemaining - 1);
 				if (mustAdvance || std::abs(static_cast<double>(rowsInColumn) - target) <= std::abs(static_cast<double>(rowsInColumn + blockRows) - target)) {
 					columnStarts.push_back(i);
 					remainingRows -= rowsInColumn;
@@ -368,15 +368,17 @@ size_t ofApp::drawParameterPanel() {
 		const float parameterIndent = ImGui::GetStyle().IndentSpacing * .5f;
 		const float groupBottomPadding = 4.f;
 		size_t nextColumn = 0;
-		for (size_t i = 0; i < blocks.size(); ++i) {
+		ImDrawListSplitter background;
+		for (size_t i = 0; i < blockCount; ++i) {
 			if (nextColumn < columnStarts.size() && i == columnStarts[nextColumn]) { ImGui::NextColumn(); ++nextColumn; }
-			ImDrawListSplitter background;
 			background.Split(drawList, 2);
 			background.SetCurrentChannel(drawList, 1);
 			const float groupRight = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
 			ImGui::BeginGroup();
 			ImGui::PushID(static_cast<int>(i));
-			const size_t firstIndex = blocks[i].front();
+			const size_t blockStart = blockStarts[i];
+			const size_t blockSize = blockStarts[i + 1] - blockStart;
+			const size_t firstIndex = visible[blockStart];
 			const auto &firstParam = parameters[firstIndex];
 			const bool hasHeader = firstParam.type == REMOTEUI_PARAM_SPACER;
 			if (hasHeader) {
@@ -387,7 +389,7 @@ size_t ofApp::drawParameterPanel() {
 				ImGui::PopID();
 			}
 			const size_t firstRow = hasHeader ? 1 : 0;
-			const bool hasContent = firstRow < blocks[i].size();
+			const bool hasContent = firstRow < blockSize;
 			const std::string &group = firstParam.group;
 			const bool collapsing = collapsedGroups.count(group) != 0;
 			const auto animation = groupToggleTimes.find(group);
@@ -401,7 +403,7 @@ size_t ofApp::drawParameterPanel() {
 				const float fraction = collapsing ? 1.f - eased : eased;
 				const auto height = groupContentHeights.find(group);
 				const float rowSpacing = ImGui::GetStyle().ItemSpacing.y;
-				const float estimatedHeight = groupBottomPadding + (blocks[i].size() - firstRow) * (ImGui::GetFrameHeight() + rowSpacing);
+				const float estimatedHeight = groupBottomPadding + (blockSize - firstRow) * (ImGui::GetFrameHeight() + rowSpacing);
 				const float fullHeight = height != groupContentHeights.end() ? height->second : estimatedHeight;
 				const float animatedHeight = std::floor(fullHeight * fraction);
 				// ImGui clamps child windows to four pixels. Keep moving through the last pixels.
@@ -420,11 +422,11 @@ size_t ofApp::drawParameterPanel() {
 				auto *columns = ImGui::GetCurrentWindow()->DC.CurrentColumns;
 				const float columnStart = columns ? columns->LineMinY : 0.f;
 				ImGuiListClipper clipper;
-				clipper.Begin(static_cast<int>(blocks[i].size() - firstRow));
+				clipper.Begin(static_cast<int>(blockSize - firstRow));
 				while (clipper.Step()) {
 					for (int offset = clipper.DisplayStart; offset < clipper.DisplayEnd; ++offset) {
 						const size_t row = firstRow + offset;
-						const size_t index = blocks[i][row];
+						const size_t index = visible[blockStart + row];
 						ImGui::PushID(static_cast<int>(row));
 						if (continuousRefresh) ImGui::BeginDisabled();
 						if (animating) ImGui::PushItemFlag(ImGuiItemFlags_Disabled, true);
@@ -876,9 +878,8 @@ void ofApp::drawParameter(const std::string &name, RemoteUIParam &p) {
 				const ImVec2 min = ImGui::GetItemRectMin(), max = ImGui::GetItemRectMax();
 				const ImVec2 textPos(min.x + (buttonWidth - textWidth) * .5f, min.y + (buttonHeight - labelSize) * .5f);
 				ImDrawList *drawList = ImGui::GetWindowDrawList();
-				drawList->PushClipRect(min, max, true);
-				drawList->AddText(font, labelSize, textPos, ImGui::GetColorU32(ImVec4(1.f, 1.f, 1.f, 1.f)), label);
-				drawList->PopClipRect();
+				const ImVec4 textClip(min.x, min.y, max.x, max.y);
+				drawList->AddText(font, labelSize, textPos, ImGui::GetColorU32(ImVec4(1.f, 1.f, 1.f, 1.f)), label, nullptr, 0.f, &textClip);
 			}
 			break;
 		}
@@ -920,8 +921,10 @@ void ofApp::drawParameter(const std::string &name, RemoteUIParam &p) {
 			break;
 		}
 		case REMOTEUI_PARAM_STRING: {
-			char value[4096]{};
-			std::strncpy(value, p.stringVal.c_str(), sizeof(value) - 1);
+			char value[4096];
+			const size_t length = std::min(p.stringVal.size(), sizeof(value) - 1);
+			std::memcpy(value, p.stringVal.data(), length);
+			value[length] = '\0';
 			ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, std::max(1.f, style.FrameBorderSize));
 			ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(p.r / 755.f, p.g / 755.f, p.b / 755.f, .5f));
 			ImGui::PushItemFlag(ImGuiItemFlags_LiveEditOnInputText, false);
@@ -1033,19 +1036,23 @@ void ofApp::drawParameter(const std::string &name, RemoteUIParam &p) {
 		ImGui::EndDisabled();
 		ImGui::OpenPopupOnItemClick("parameter-context");
 	}
-	ImGui::PushClipRect(ImVec2(textLeft, windowPos.y), ImVec2(labelTextRight, windowPos.y + windowSize.y), true);
-	ImDrawList *drawList = ImGui::GetWindowDrawList();
-	const ImU32 textColor = ImGui::GetColorU32(ImGuiCol_Text);
-	drawList->AddText(ImVec2(textLeft, textY), textColor, name.c_str());
 	ImGui::PopClipRect();
+	ImDrawList *drawList = ImGui::GetWindowDrawList();
+	// Clip glyphs on the CPU so each label can share a draw command with the surrounding rows.
+	if (labelTextRight > textLeft) {
+		const ImVec4 textClip(textLeft, windowPos.y, labelTextRight, windowPos.y + windowSize.y);
+		drawList->AddText(nullptr, 0.f, ImVec2(textLeft, textY), ImGui::GetColorU32(ImGuiCol_Text),
+			name.c_str(), name.c_str() + name.size(), 0.f, &textClip);
+	}
 	if (missingFromPreset && std::sin(ofGetElapsedTimef() * 3.14159265f * 4.f) >= 0.f) {
+		drawList->PushClipRect(ImVec2(labelPos.x - halfSpacing, windowPos.y), ImVec2(clipRight, windowPos.y + windowSize.y), true);
 		const float x = labelRight - warningSize, y = textY;
 		const ImU32 yellow = IM_COL32(255, 195, 32, 255), dark = IM_COL32(35, 30, 15, 255);
 		drawList->AddTriangleFilled(ImVec2(x + warningSize * .5f, y), ImVec2(x + warningSize, y + warningSize), ImVec2(x, y + warningSize), yellow);
 		drawList->AddLine(ImVec2(x + warningSize * .5f, y + warningSize * .32f), ImVec2(x + warningSize * .5f, y + warningSize * .65f), dark, std::max(1.f, warningSize * .1f));
 		drawList->AddCircleFilled(ImVec2(x + warningSize * .5f, y + warningSize * .79f), std::max(1.f, warningSize * .06f), dark);
+		drawList->PopClipRect();
 	}
-	ImGui::PopClipRect();
 	const float markerY = textY + lineHeight * .5f;
 	const float markerRadius = lineHeight * .18f;
 	const float markerGap = std::max(1.f, lineHeight * .09f);
@@ -1075,74 +1082,75 @@ void ofApp::drawParameter(const std::string &name, RemoteUIParam &p) {
 	}
 	if (temporaryHighlight) ImGui::PopStyleColor();
 	ImGui::PopFont();
-	ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, 8.f);
-	ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 1.f);
-	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.f, 8.f));
-	ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.f, 0.f, 0.f, 1.f));
-	if (ImGui::BeginPopup("parameter-context")) {
-		if (ImGui::MenuItem("Copy parameter name"))
-			ImGui::SetClipboardText(name.c_str());
+	if (ImGui::IsPopupOpen("parameter-context")) {
+		ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, 8.f);
+		ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 1.f);
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.f, 8.f));
+		ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.f, 0.f, 0.f, 1.f));
+		if (ImGui::BeginPopup("parameter-context")) {
+			if (ImGui::MenuItem("Copy parameter name"))
+				ImGui::SetClipboardText(name.c_str());
 
-		if (p.type == REMOTEUI_PARAM_FLOAT) {
-			if (ImGui::MenuItem("Edit Timeline", nullptr, false, receivedFullSync && client.isReadyToSend()))
-				openFloatTimeline(name);
-			if (timeline && !showPreview && ImGui::MenuItem(timelinePlaying ? "Pause Timeline" : "Play Timeline",
-				nullptr, false, receivedFullSync && client.isReadyToSend())) {
-				if (timelinePlaying) pauseTimeline(name, *timeline);
-				else startTimeline(name, timelinePosition(name, *timeline));
+			if (p.type == REMOTEUI_PARAM_FLOAT) {
+				if (ImGui::MenuItem("Edit Timeline", nullptr, false, receivedFullSync && client.isReadyToSend()))
+					openFloatTimeline(name);
+				if (timeline && !showPreview && ImGui::MenuItem(timelinePlaying ? "Pause Timeline" : "Play Timeline",
+					nullptr, false, receivedFullSync && client.isReadyToSend())) {
+					if (timelinePlaying) pauseTimeline(name, *timeline);
+					else startTimeline(name, timelinePosition(name, *timeline));
+				}
+				if (timeline && ImGui::BeginMenu("Parameter Details")) {
+					drawParameterDetails(name, p, false);
+					ImGui::EndMenu();
+				}
 			}
-			if (timeline && ImGui::BeginMenu("Parameter Details")) {
-				drawParameterDetails(name, p, false);
-				ImGui::EndMenu();
+
+			drawParameterHistoryItem(name, p, false);
+			drawParameterHistoryItem(name, p, true);
+
+			const auto baseline = changeBaseline.find(name);
+			const bool changed = baseline != changeBaseline.end() && p.type == baseline->second.type && !sameParameterValue(p, baseline->second);
+
+			if (ImGui::MenuItem("Restore parameter value", nullptr, false, client.isReadyToSend() && changed)) {
+				RemoteUIParam restored = p;
+				if (copyParameterValue(restored, baseline->second)) {
+					sendEditedParam(name, restored);
+					appendLog("Restored baseline value for \"" + name + "\"");
+				}
 			}
-		}
 
-		drawParameterHistoryItem(name, p, false);
-		drawParameterHistoryItem(name, p, true);
-
-		const auto baseline = changeBaseline.find(name);
-		const bool changed = baseline != changeBaseline.end() && p.type == baseline->second.type && !sameParameterValue(p, baseline->second);
-
-		if (ImGui::MenuItem("Restore parameter value", nullptr, false, client.isReadyToSend() && changed)) {
-			RemoteUIParam restored = p;
-			if (copyParameterValue(restored, baseline->second)) {
-				sendEditedParam(name, restored);
-				appendLog("Restored baseline value for \"" + name + "\"");
+			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+				if (!changed) ImGui::SetTooltip("Restores the value from the first sync or last acknowledged save.\n\nThis parameter has not changed since then.");
+				else ImGui::SetTooltip("Restores the value from the first sync or last acknowledged save.");
 			}
+
+			if (ImGui::MenuItem("Watch parameter on Server", nullptr, watched, client.isReadyToSend()))
+				client.setParamWatched(name, !watched);
+
+			if (p.type == REMOTEUI_PARAM_COLOR && ImGui::MenuItem("Copy as RGBA uint8")) {
+				const std::string rgba = std::to_string(p.redVal) + ", " + std::to_string(p.greenVal) + "," +
+					std::to_string(p.blueVal) + "" + std::to_string(p.alphaVal);
+				ImGui::SetClipboardText(rgba.c_str());
+			}
+
+			if (p.type == REMOTEUI_PARAM_COLOR && ImGui::MenuItem("Copy as RGBA hex")) {
+				char hex[10];
+				std::snprintf(hex, sizeof(hex), "#%02X%02X%02X%02X", p.redVal, p.greenVal, p.blueVal, p.alphaVal);
+				ImGui::SetClipboardText(hex);
+			}
+
+			if (p.type == REMOTEUI_PARAM_COLOR && ImGui::MenuItem("Copy as RGBA float")) {
+				const std::string rgba = std::to_string(p.redVal/255.0f) + "," + std::to_string(p.greenVal/255.0f) + "," +
+					std::to_string(p.blueVal/255.0f) + ", " + std::to_string(p.alphaVal/255.0f);
+				ImGui::SetClipboardText(rgba.c_str());
+			}
+
+			ImGui::EndPopup();
 		}
-
-		if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-			if (!changed) ImGui::SetTooltip("Restores the value from the first sync or last acknowledged save.\n\nThis parameter has not changed since then.");
-			else ImGui::SetTooltip("Restores the value from the first sync or last acknowledged save.");
-		}
-
-		if (ImGui::MenuItem("Watch parameter on Server", nullptr, watched, client.isReadyToSend()))
-			client.setParamWatched(name, !watched);
-
-		if (p.type == REMOTEUI_PARAM_COLOR && ImGui::MenuItem("Copy as RGBA uint8")) {
-			const std::string rgba = std::to_string(p.redVal) + ", " + std::to_string(p.greenVal) + "," +
-				std::to_string(p.blueVal) + "" + std::to_string(p.alphaVal);
-			ImGui::SetClipboardText(rgba.c_str());
-		}
-
-		if (p.type == REMOTEUI_PARAM_COLOR && ImGui::MenuItem("Copy as RGBA hex")) {
-			char hex[10];
-			std::snprintf(hex, sizeof(hex), "#%02X%02X%02X%02X", p.redVal, p.greenVal, p.blueVal, p.alphaVal);
-			ImGui::SetClipboardText(hex);
-		}
-
-		if (p.type == REMOTEUI_PARAM_COLOR && ImGui::MenuItem("Copy as RGBA float")) {
-			const std::string rgba = std::to_string(p.redVal/255.0f) + "," + std::to_string(p.greenVal/255.0f) + "," +
-				std::to_string(p.blueVal/255.0f) + ", " + std::to_string(p.alphaVal/255.0f);
-			ImGui::SetClipboardText(rgba.c_str());
-		}
-
-		ImGui::EndPopup();
+		ImGui::PopStyleColor();
+		ImGui::PopStyleVar(3);
 	}
-	ImGui::PopStyleColor();
-	ImGui::PopStyleVar(3);
-	const bool contextOpen = ImGui::IsPopupOpen("parameter-context");
-	if (labelHovered && !contextOpen) {
+	if (labelHovered && !ImGui::IsPopupOpen("parameter-context")) {
 		ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
 		if (ImGui::BeginTooltip()) {
 			drawParameterDetails(name, p, canBind);
