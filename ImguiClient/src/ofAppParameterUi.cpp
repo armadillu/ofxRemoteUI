@@ -1,5 +1,7 @@
+#include "ofxRemoteUIImGuiStyle.h"
 #include "ofApp.h"
 #include "imgui.h"
+#include "imgui_internal.h"
 #include "ofAppImGuiHelpers.h"
 
 #include <algorithm>
@@ -195,9 +197,15 @@ size_t ofApp::drawParameterPanel() {
 	ImGui::SameLine(0.f, sectionGap);
 	ImGui::BeginChild("group-filter-controls", ImVec2(0, topSectionHeight), ImGuiChildFlags_AlwaysUseWindowPadding);
 	ImGui::TextUnformatted("Filter Parameters");
-	const float clearWidth = ImGui::CalcTextSize("Clear").x + ImGui::GetStyle().FramePadding.x * 2.f;
-	ImGui::SetNextItemWidth(std::max(1.f, ImGui::GetContentRegionAvail().x - clearWidth - ImGui::GetStyle().ItemSpacing.x));
+	const auto &style = ImGui::GetStyle();
+	const float clearWidth = ImGui::CalcTextSize("Clear").x + style.FramePadding.x * 2.f;
+	const char *descriptionLabel = "Desc.";
+	const float checkboxWidth = ImGui::GetFrameHeight() + style.ItemInnerSpacing.x + ImGui::CalcTextSize(descriptionLabel).x;
+	ImGui::SetNextItemWidth(std::max(1.f, ImGui::GetContentRegionAvail().x - clearWidth - checkboxWidth - style.ItemSpacing.x * 2.f));
 	ImGui::InputTextWithHint("##filter", "type here...", filterBuffer, sizeof(filterBuffer));
+	ImGui::SameLine();
+	ImGui::Checkbox(descriptionLabel, &searchParameterDescriptions);
+	ImGui::SetItemTooltip("Include parameter descriptions in the search");
 	ImGui::SameLine();
 	if (ImGui::Button("Clear")) filterBuffer[0] = '\0';
 	ImGui::EndChild();
@@ -210,30 +218,38 @@ size_t ofApp::drawParameterPanel() {
 		if (groupAnimationNow - it->second >= groupAnimationDuration) it = groupToggleTimes.erase(it);
 		else ++it;
 	}
-	const bool filtering = filterBuffer[0] != '\0';
-	std::unordered_set<std::string> matchingGroups, matchingHeaders, matchingNames;
-	size_t paramCount = 0;
-	std::vector<std::string> visible;
+	parameterSearch.setQuery(filterBuffer, names.size());
+	const bool filtering = !parameterSearch.empty();
+	// Widgets edit these frame-local copies before sending changes to the client.
+	std::vector<RemoteUIParam> parameters;
+	parameters.reserve(names.size());
+	for (const auto &name : names) parameters.push_back(client.getParamForName(name));
+
+	std::unordered_set<std::string> matchingGroups, matchingHeaders;
+	std::vector<bool> matchingRows(filtering ? names.size() : 0);
 	if (filtering) {
-		for (const auto &name : names) {
-			const auto p = client.getParamForName(name);
-			if (p.type == REMOTEUI_PARAM_SPACER && containsCaseInsensitive(p.stringVal, filterBuffer))
+		for (size_t i = 0; i < names.size(); ++i) {
+			const auto &p = parameters[i];
+			if (p.type == REMOTEUI_PARAM_SPACER && parameterSearch.matches(p.stringVal)) {
 				matchingHeaders.insert(p.group);
-			else if (p.type != REMOTEUI_PARAM_SPACER &&
-				(containsCaseInsensitive(name, filterBuffer) || containsCaseInsensitive(p.description, filterBuffer))) {
+			} else if (p.type != REMOTEUI_PARAM_SPACER &&
+				(parameterSearch.matches(names[i]) || (searchParameterDescriptions && parameterSearch.matches(p.description)))) {
 				matchingGroups.insert(p.group);
-				matchingNames.insert(name);
+				matchingRows[i] = true;
 			}
 		}
 	}
-	for (const auto &name : names) {
-		const auto p = client.getParamForName(name);
+	size_t paramCount = 0;
+	std::vector<size_t> visible;
+	visible.reserve(names.size());
+	for (size_t i = 0; i < names.size(); ++i) {
+		const auto &p = parameters[i];
 		if (p.type != REMOTEUI_PARAM_SPACER) ++paramCount;
 		if (p.type == REMOTEUI_PARAM_SPACER) {
-			if (!filtering || matchingHeaders.count(p.group) || matchingGroups.count(p.group)) visible.push_back(name);
+			if (!filtering || matchingHeaders.count(p.group) || matchingGroups.count(p.group)) visible.push_back(i);
 		} else if (filtering) {
-			if (matchingHeaders.count(p.group) || matchingNames.count(name)) visible.push_back(name);
-		} else if (!collapsedGroups.count(p.group) || groupToggleTimes.count(p.group)) visible.push_back(name);
+			if (matchingRows[i] || matchingHeaders.count(p.group)) visible.push_back(i);
+		} else if (!collapsedGroups.count(p.group) || groupToggleTimes.count(p.group)) visible.push_back(i);
 	}
 	const float footerScale = topScale;
 	ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * footerScale);
@@ -318,11 +334,10 @@ size_t ofApp::drawParameterPanel() {
 		}
 		if (!pendingText.empty()) ImGui::TextDisabled("%s", pendingText.c_str());
 		ImGui::PushStyleVarY(ImGuiStyleVar_ItemSpacing, 2.0f);
-		std::vector<std::vector<std::string>> blocks;
-		for (const auto &name : visible) {
-			const auto param = client.getParamForName(name);
-			if (blocks.empty() || param.type == REMOTEUI_PARAM_SPACER) blocks.emplace_back();
-			blocks.back().push_back(name);
+		std::vector<std::vector<size_t>> blocks;
+		for (size_t index : visible) {
+			if (blocks.empty() || parameters[index].type == REMOTEUI_PARAM_SPACER) blocks.emplace_back();
+			blocks.back().push_back(index);
 		}
 		// Keep each group intact and give its header, preset controls and slider
 		// enough room before adding another column. Larger parameter text needs
@@ -361,12 +376,13 @@ size_t ofApp::drawParameterPanel() {
 			const float groupRight = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
 			ImGui::BeginGroup();
 			ImGui::PushID(static_cast<int>(i));
-			const auto firstParam = client.getParamForName(blocks[i].front());
+			const size_t firstIndex = blocks[i].front();
+			const auto &firstParam = parameters[firstIndex];
 			const bool hasHeader = firstParam.type == REMOTEUI_PARAM_SPACER;
 			if (hasHeader) {
 				ImGui::PushID(0);
 				ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.f, 1.f, 1.f, 1.f));
-				drawGroupHeader(blocks[i].front(), firstParam);
+				drawGroupHeader(names[firstIndex], firstParam);
 				ImGui::PopStyleColor();
 				ImGui::PopID();
 			}
@@ -401,16 +417,26 @@ size_t ofApp::drawParameterPanel() {
 			if (drawContent) {
 				const float contentStartY = ImGui::GetCursorPosY();
 				if (parameterIndent > 0.f) ImGui::Indent(parameterIndent);
-				for (size_t row = firstRow; row < blocks[i].size(); ++row) {
-					const auto &name = blocks[i][row];
-					ImGui::PushID(static_cast<int>(row));
-					if (continuousRefresh) ImGui::BeginDisabled();
-					if (animating) ImGui::PushItemFlag(ImGuiItemFlags_Disabled, true);
-					drawParameter(name);
-					if (animating) ImGui::PopItemFlag();
-					if (continuousRefresh) ImGui::EndDisabled();
-					ImGui::PopID();
+				auto *columns = ImGui::GetCurrentWindow()->DC.CurrentColumns;
+				const float columnStart = columns ? columns->LineMinY : 0.f;
+				ImGuiListClipper clipper;
+				clipper.Begin(static_cast<int>(blocks[i].size() - firstRow));
+				while (clipper.Step()) {
+					for (int offset = clipper.DisplayStart; offset < clipper.DisplayEnd; ++offset) {
+						const size_t row = firstRow + offset;
+						const size_t index = blocks[i][row];
+						ImGui::PushID(static_cast<int>(row));
+						if (continuousRefresh) ImGui::BeginDisabled();
+						if (animating) ImGui::PushItemFlag(ImGuiItemFlags_Disabled, true);
+						drawParameter(names[index], parameters[index]);
+						if (animating) ImGui::PopItemFlag();
+						if (continuousRefresh) ImGui::EndDisabled();
+						ImGui::PopID();
+					}
 				}
+				// The clipper advances LineMinY when it skips rows. NextColumn
+				// still needs the original start to align neighboring columns.
+				if (columns) columns->LineMinY = columnStart;
 				if (parameterIndent > 0.f) ImGui::Unindent(parameterIndent);
 				ImGui::Dummy(ImVec2(0.f, groupBottomPadding));
 				// EndChild adds the trailing item spacing when it advances the parent cursor.
@@ -427,7 +453,7 @@ size_t ofApp::drawParameterPanel() {
 			const ImU32 groupFill = firstParam.a
 				? IM_COL32(firstParam.r, firstParam.g, firstParam.b, 46)
 				: ImGui::GetColorU32(ImGuiCol_ChildBg);
-			drawList->AddRectFilled(min, max, groupFill, 5.f);
+			if (ImGui::IsRectVisible(min, max)) drawList->AddRectFilled(min, max, groupFill, 5.f);
 			background.Merge(drawList);
 			ImGui::Spacing();
 		}
@@ -603,17 +629,9 @@ void ofApp::drawSlots(float cellSize, float gap, size_t paramCount) {
 		ImGui::SetCursorPos(ImVec2(x, origin.y));
 		const bool filled = !slots[i].params.empty();
 		const bool enabled = ready && (filled ? !continuousRefresh : paramCount > 0);
-		ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * parameterFontScale(rowHeight) * .83f);
-		ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0, 0));
-		ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.f);
-		ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(1.f, 1.f, 1.f, .1f));
-		ImGui::PushStyleColor(ImGuiCol_Button, filled ? ImGui::GetStyleColorVec4(ImGuiCol_CheckboxSelectedBg) : ImVec4(0.f, 0.f, 0.f, .1f));
-		ImGui::BeginDisabled(!enabled);
-		if (ImGui::Button(filled ? ofToString(i + 1).c_str() : "##empty", ImVec2(cellSize, cellSize))) useSlot(i);
-		ImGui::EndDisabled();
-		ImGui::PopStyleColor(2);
-		ImGui::PopStyleVar(2);
-		ImGui::PopFont();
+		const float fontSize = ImGui::GetStyle().FontSizeBase * parameterFontScale(rowHeight);
+		if (ofxRemoteUIImGuiStyle::drawSlotButton(filled ? ofToString(i + 1).c_str() : "##empty",
+			ImVec2(cellSize, cellSize), fontSize, filled, enabled)) useSlot(i);
 
 		// Local slot actions are available even when recall is disabled.
 		if (filled && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) && ImGui::IsMouseReleased(ImGuiMouseButton_Right))
@@ -688,9 +706,7 @@ void ofApp::drawGroupHeader(const std::string &name, const RemoteUIParam &param)
 	const float presetButtonWidth = std::min(std::max({24.f, fontSize * 1.5f, presetSignWidth}), std::max(1.f, (controlsWidth - 40.f - ImGui::GetStyle().ItemSpacing.x * 2.f) * .5f));
 	const float buttonR = param.r / 255.f, buttonG = param.g / 255.f, buttonB = param.b / 255.f;
 	auto presetButton = [&](const char *label) {
-		ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(.08f + buttonR * .35f, .08f + buttonG * .35f, .08f + buttonB * .35f, 1.f));
-		ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(.16f + buttonR * .45f, .16f + buttonG * .45f, .16f + buttonB * .45f, 1.f));
-		ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(.22f + buttonR * .5f, .22f + buttonG * .5f, .22f + buttonB * .5f, 1.f));
+		ofxRemoteUIImGuiStyle::pushGroupButtonColors(buttonR, buttonG, buttonB);
 		const bool pressed = drawControlAtHeight(presetHeight, presetY, [&] { return ImGui::Button(label, ImVec2(presetButtonWidth, presetHeight)); });
 		ImGui::PopStyleColor(3);
 		return pressed;
@@ -745,9 +761,8 @@ void ofApp::drawGroupHeader(const std::string &name, const RemoteUIParam &param)
 	ImGui::PopID();
 }
 
-void ofApp::drawParameter(const std::string &name) {
+void ofApp::drawParameter(const std::string &name, RemoteUIParam &p) {
 	auto & style = ImGui::GetStyle();
-	RemoteUIParam p = client.getParamForName(name);
 	ImGui::PushID(name.c_str());
 	ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * parameterFontScale(rowHeight));
 	bool edited = false;

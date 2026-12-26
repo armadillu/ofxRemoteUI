@@ -236,6 +236,11 @@ void ofxRemoteUIServer::removeParamFromDB(const string & paramName, bool permane
         }
 
 		removeParamWatch(paramName);
+		#ifdef RUI_HAS_BUILT_IN_IMGUI
+		builtInImGuiLaunchValues.erase(paramName);
+		builtInImGuiUndoValues.erase(paramName);
+		if (builtInImGuiUndoGesture == paramName) builtInImGuiUndoGesture.clear();
+		#endif
 		params.erase(it);
 
 		it = paramsFromCode.find(paramName);
@@ -268,6 +273,11 @@ void ofxRemoteUIServer::removeAllParams(){
 	paramsChangedSinceLastCheck.clear();
 	paramsFromCode.clear();
 	paramsFromXML.clear();
+	#ifdef RUI_HAS_BUILT_IN_IMGUI
+	builtInImGuiLaunchValues.clear();
+	builtInImGuiUndoValues.clear();
+	builtInImGuiUndoGesture.clear();
+	#endif
 	paramsWereLoadedFromXML.clear();
 	paramsSentOverOsc.clear();
 	syncUnacknowledged.clear();
@@ -1337,6 +1347,34 @@ bool ofxRemoteUIServer::_keyPressed(ofKeyEventArgs &e){
 				}break;
 			#endif
 
+			case OF_KEY_DEL: {
+				if (e.isRepeat) break;
+				string groupName;
+				string presetName;
+				{
+					std::lock_guard<std::recursive_mutex> lock(dataMutex);
+					if (selectedItem == -1 && selectedPreset >= 0 && static_cast<size_t>(selectedPreset) < presetsCached.size()) {
+						presetName = presetsCached[selectedPreset];
+					} else {
+						const auto key = orderedKeys.find(selectedItem);
+						const auto param = key == orderedKeys.end() ? params.end() : params.find(key->second);
+						if (param != params.end() && param->second.type == REMOTEUI_PARAM_SPACER) {
+							groupName = param->second.group;
+							const auto presets = groupPresetsCached.find(groupName);
+							if (presets != groupPresetsCached.end() && selectedGroupPreset >= 0 &&
+								static_cast<size_t>(selectedGroupPreset) < presets->second.size()) {
+								presetName = presets->second[selectedGroupPreset];
+							}
+						}
+					}
+				}
+				if (presetName.empty()) break;
+				const auto path = groupName.empty() ? presetName : groupName + "/" + presetName;
+				if (ofSystemTextBoxDialog("Delete preset '" + path + "'? Type its name to confirm.") == presetName) {
+					deleteBuiltInPreset(presetName, groupName);
+				}
+			}break;
+
 			case 'r':
 				restoreAllParamsToInitialXML();
 				onScreenNotifications.addNotification("RESET CONFIG TO SERVER-LAUNCH XML values");
@@ -1571,9 +1609,43 @@ void ofxRemoteUIServer::refreshPresetsCache(){
 
 	presetsCached = getAvailablePresets(true);
 
-	if (selectedPreset > presetsCached.size() -1){
+	if (selectedPreset < 0 || static_cast<size_t>(selectedPreset) >= presetsCached.size()){
 		selectedPreset = 0;
 	}
+}
+
+bool ofxRemoteUIServer::deleteBuiltInPreset(const string &name, const string &group){
+	const auto path = getFinalPath(OFXREMOTEUI_PRESET_DIR) + (group.empty() ? "" : "/" + group);
+	ofDirectory directory(path);
+	directory.listDir();
+	bool deleted = false;
+	for (const auto &file : directory.getFiles()) {
+		const auto extension = ofToLower(file.getExtension());
+		if (file.isFile() && file.getBaseName() == name &&
+			(extension == OFXREMOTEUI_PRESET_FILE_EXTENSION || extension == "xml")) {
+			if (ofFile::removeFile(file.getAbsolutePath(), false)) deleted = true;
+			else RLOG_ERROR << "Could not delete preset " << file.getAbsolutePath();
+		}
+	}
+	if (!deleted) return false;
+
+	refreshPresetsCache();
+	selectedGroupPreset = 0;
+	if (group.empty() && lastChosenPreset == name) lastChosenPreset.clear();
+	#ifdef RUI_HAS_BUILT_IN_IMGUI
+	const auto selected = builtInImGuiSelectedPresets.find(group);
+	if (selected != builtInImGuiSelectedPresets.end() && selected->second == name) builtInImGuiSelectedPresets.erase(selected);
+	#endif
+	const string preset = group.empty() ? name : group + "/" + name;
+	onScreenNotifications.addNotification("DELETED PRESET '" + preset + "'");
+
+	RemoteUIServerCallBackArg event;
+	event.action = group.empty() ? CLIENT_DELETED_PRESET : CLIENT_DELETED_GROUP_PRESET;
+	event.msg = name;
+	event.group = group;
+	ofNotifyEvent(clientAction, event, this);
+	if (callBack) callBack(event);
+	return true;
 }
 
 void ofxRemoteUIServer::startInBackgroundThread(){
@@ -2331,6 +2403,13 @@ bool ofxRemoteUIServer::addParamToDB(RemoteUIParam p, const string &thisParamNam
 			}
 		}
 	}
+	#ifdef RUI_HAS_BUILT_IN_IMGUI
+	if (p.type != REMOTEUI_PARAM_SPACER && p.type != REMOTEUI_PARAM_UNKNOWN) {
+		auto live = params.at(thisParamName);
+		readParamValue(live);
+		builtInImGuiLaunchValues[thisParamName] = builtInImGuiSnapshot(live);
+	}
+	#endif
 	lastAddedParam = thisParamName;
 	return true;
 }

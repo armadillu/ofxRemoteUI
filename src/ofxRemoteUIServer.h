@@ -9,7 +9,9 @@
 #ifndef _ofxRemoteUIServer__
 #define _ofxRemoteUIServer__
 
+#include <array>
 #include <atomic>
+#include <unordered_set>
 
 
 // you will need to add this to your "Header Search Path" for ofxOsc to compile
@@ -54,6 +56,7 @@
 	#if __has_include("ofxDearImGui.h")
 		#define RUI_HAS_BUILT_IN_IMGUI
 		#include "ofxDearImGui.h"
+		#include "ofxRemoteUIImGuiSearch.h"
 	#endif
 #endif
 #endif
@@ -415,8 +418,16 @@ protected:
 	bool showBuiltInImGui = false;
 	ImFont *builtInImGuiGroupFont = nullptr;
 	char builtInImGuiFilter[256] = {};
+	bool builtInImGuiSearchDescriptions = true;
+	ofxRemoteUIImGuiSearch builtInImGuiSearch;
 	char builtInImGuiPresetName[256] = {};
 	std::unordered_map<std::string, std::string> builtInImGuiSelectedPresets;
+	std::unordered_set<std::string> builtInImGuiCollapsedGroups;
+	using BuiltInImGuiValues = std::unordered_map<std::string, RemoteUIParam>;
+	std::array<BuiltInImGuiValues, 7> builtInImGuiSlots;
+	BuiltInImGuiValues builtInImGuiLaunchValues;
+	BuiltInImGuiValues builtInImGuiUndoValues;
+	std::string builtInImGuiUndoGesture;
 	#endif
 	ofxRemoteUISimpleNotifications							onScreenNotifications;
 
@@ -431,6 +442,7 @@ protected:
 	std::string												dataPath;
 
 	void			refreshPresetsCache();
+	bool deleteBuiltInPreset(const std::string &name, const std::string &group);
 
 	std::string 			cleanCharsForFileSystem(const std::string & s);
 

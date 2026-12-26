@@ -2,6 +2,7 @@
 
 #include "ofMain.h"
 #include "ofxRemoteUIClient.h"
+#include "ofxRemoteUIImGuiSearch.h"
 #include "ofxRemoteUIClient_ImGui.h"
 #include "ControllerBindings.h"
 #include "FloatTimeline.h"
@@ -110,7 +111,7 @@ private:
 	void updateChangedParameter(const std::string &name);
 	std::string bindingServer() const;
 	void updateLocalHostAddress();
-	void drawParameter(const std::string &name);
+	void drawParameter(const std::string &name, RemoteUIParam &p);
 	void drawGroupHeader(const std::string &name, const RemoteUIParam &param);
 	void connectTo(const std::string &host, int port);
 	void disconnectFromServer();
@@ -164,6 +165,8 @@ private:
 	bool appHadFocus = false;
 	char hostBuffer[256] = "127.0.0.1";
 	char filterBuffer[256] = "";
+	bool searchParameterDescriptions = true;
+	ofxRemoteUIImGuiSearch parameterSearch;
 	char bindingSearchBuffer[256] = "";
 	char presetNameBuffer[128] = "";
 	char groupPresetNameBuffer[128] = "";

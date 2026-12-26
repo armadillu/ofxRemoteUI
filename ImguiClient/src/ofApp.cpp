@@ -1,3 +1,4 @@
+#include "ofxRemoteUIImGuiStyle.h"
 #include "ofApp.h"
 #include "ofAppImGuiHelpers.h"
 #include "imgui.h"
@@ -239,14 +240,12 @@ void ofApp::drawMenuBar() {
 	const float menuScale = parameterFontScale(rowHeight);
 	const ImGuiStyle &menuBaseStyle = ImGui::GetStyle();
 	const ImVec4 windowBg = menuBaseStyle.Colors[ImGuiCol_WindowBg];
-	const ImVec4 menuBarBg(windowBg.x * .88f, windowBg.y * .88f, windowBg.z * .88f, 1.f);
+	const ImVec4 menuBarBg = ofxRemoteUIImGuiStyle::menuBarColor(windowBg);
 	const ImVec4 menuPopupBg = menuBaseStyle.Colors[ImGuiCol_PopupBg];
-	const float popupLuma = .2126f * menuPopupBg.x + .7152f * menuPopupBg.y + .0722f * menuPopupBg.z;
-	const float borderLuma = popupLuma < .5f ? .72f : .24f;
 	ImGui::PushFont(nullptr, menuBaseStyle.FontSizeBase * menuScale);
 	ImGui::PushStyleColor(ImGuiCol_MenuBarBg, menuBarBg);
 	ImGui::PushStyleColor(ImGuiCol_PopupBg, menuPopupBg);
-	ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(borderLuma, borderLuma, borderLuma, 1.f));
+	ImGui::PushStyleColor(ImGuiCol_Border, ofxRemoteUIImGuiStyle::menuBorderColor(menuPopupBg));
 	if (ImGui::BeginMainMenuBar()) {
 		if (ImGui::BeginMenu("File")) {
 			if (ImGui::MenuItem("Open Local Preset...", "Ctrl+O")) choosePresetFile();

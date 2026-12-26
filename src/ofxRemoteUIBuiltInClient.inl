@@ -352,7 +352,7 @@ void ofxRemoteUIBuiltInClient::drawOverlay(const View &view, int screenW, int sc
 
 		ofSetColor(255);
 		std::string instructions = "ofxRemoteUI built in client. " + reachableAt +
-		"\nPress 's' to save current config, 'S' to make a new preset.\n" +
+		"\nPress 's' to save current config, 'S' to save a preset, 'DEL' to delete one.\n" +
 		"Press 'r' to restore all params's launch state. '+'/'-' to set UI Scale. 'N' to toggle screen notif.\n" +
 		"Press Arrow Keys to edit values. SPACEBAR + Arrow Keys for bigger increments. '['/']' to resize columns.\n" +
 		"','/'.' to scroll. 'w' to toggle watch. 'TAB' to hide. 'RETURN' to cycle RGBA comp.";

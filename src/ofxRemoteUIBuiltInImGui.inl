@@ -1,7 +1,49 @@
+#include "ofxRemoteUIImGuiStyle.h"
 #include "imgui_internal.h"
+#include "ofAppGLFWWindow.h"
+#include <GLFW/glfw3.h>
 #include <sstream>
 
 namespace {
+
+constexpr char builtInImGuiWindowName[] = "ofxRemoteUI Parameters";
+
+void prepareBuiltInImGuiPlacement(float scale) {
+	auto *main = ImGui::GetMainViewport();
+	auto *panel = ImGui::FindWindowByName(builtInImGuiWindowName);
+	const bool detached = panel && panel->Viewport && panel->Viewport != main;
+
+	// Borderless/fullscreen OF windows can sit above detached native windows on macOS.
+	auto *host = dynamic_cast<ofAppGLFWWindow *>(ofGetWindowPtr());
+	auto *native = host ? host->getGLFWWindow() : nullptr;
+	const bool windowed = native && glfwGetWindowMonitor(native) == nullptr && glfwGetWindowAttrib(native, GLFW_DECORATED);
+	bool draggingOutside = false;
+	if (windowed && panel && ImGui::IsMousePosValid()) {
+		const auto *moving = ImGui::GetCurrentContext()->MovingWindow;
+		ImRect boundary(main->Pos, {main->Pos.x + main->Size.x, main->Pos.y + main->Size.y});
+		boundary.Expand(16.f);
+		draggingOutside = moving && moving->RootWindowDockTree == panel && !boundary.Contains(ImGui::GetMousePos());
+	}
+	const bool attach = !windowed || (!detached && !draggingOutside);
+	if (attach) {
+		if (!windowed && detached && panel->DockId) ImGui::SetNextWindowDockID(0, ImGuiCond_Always);
+		ImGui::SetNextWindowViewport(main->ID);
+	}
+
+	ImVec2 minimum(320.f * scale, 200.f * scale);
+	ImVec2 maximum(FLT_MAX, FLT_MAX);
+	if (attach && main->WorkSize.x > 0 && main->WorkSize.y > 0 && (!panel || !panel->DockId || detached)) {
+		maximum = main->WorkSize;
+		minimum = {std::min(minimum.x, maximum.x), std::min(minimum.y, maximum.y)};
+		if (panel) {
+			const ImVec2 pos(
+				std::clamp(panel->Pos.x, main->WorkPos.x, main->WorkPos.x + std::max(0.f, maximum.x - panel->SizeFull.x)),
+				std::clamp(panel->Pos.y, main->WorkPos.y, main->WorkPos.y + std::max(0.f, maximum.y - panel->SizeFull.y)));
+			if (pos.x != panel->Pos.x || pos.y != panel->Pos.y) ImGui::SetNextWindowPos(pos);
+		}
+	}
+	ImGui::SetNextWindowSizeConstraints(minimum, maximum);
+}
 
 constexpr char builtInImGuiSettingsType[] = "ofxRemoteUI";
 constexpr char builtInImGuiSettingsEntry[] = "BuiltInClient";
@@ -69,6 +111,51 @@ void adjustBuiltInImGuiScale(float delta) {
 	ImGui::MarkIniSettingsDirty();
 }
 
+
+enum class BuiltInImGuiParamAction { None, Edit, RestoreLaunch, Undo, ToggleWatch };
+enum class BuiltInImGuiPresetAction { Load, Save, Delete };
+
+struct BuiltInImGuiParamEdit {
+	BuiltInImGuiParamAction action = BuiltInImGuiParamAction::None;
+	bool active = false;
+	bool activated = false;
+};
+
+bool copyBuiltInImGuiValue(RemoteUIParam &target, const RemoteUIParam &source) {
+	if (target.type != source.type) return false;
+	switch (target.type) {
+		case REMOTEUI_PARAM_FLOAT: target.floatVal = source.floatVal; break;
+		case REMOTEUI_PARAM_INT:
+		case REMOTEUI_PARAM_ENUM: target.intVal = source.intVal; break;
+		case REMOTEUI_PARAM_BOOL: target.boolVal = source.boolVal; break;
+		case REMOTEUI_PARAM_STRING: target.stringVal = source.stringVal; break;
+		case REMOTEUI_PARAM_COLOR:
+			target.redVal = source.redVal;
+			target.greenVal = source.greenVal;
+			target.blueVal = source.blueVal;
+			target.alphaVal = source.alphaVal;
+			break;
+		default: return false;
+	}
+	return true;
+}
+
+RemoteUIParam builtInImGuiSnapshot(const RemoteUIParam &live) {
+	RemoteUIParam snapshot;
+	snapshot.type = live.type;
+	copyBuiltInImGuiValue(snapshot, live);
+	return snapshot;
+}
+
+bool restoreBuiltInImGuiSnapshot(RemoteUIParam &live, const RemoteUIParam &snapshot) {
+	if (!copyBuiltInImGuiValue(live, snapshot)) return false;
+	if (live.type == REMOTEUI_PARAM_FLOAT && live.minFloat < live.maxFloat) {
+		live.floatVal = std::clamp(live.floatVal, live.minFloat, live.maxFloat);
+	} else if ((live.type == REMOTEUI_PARAM_INT || live.type == REMOTEUI_PARAM_ENUM) && live.minInt < live.maxInt) {
+		live.intVal = std::clamp(live.intVal, live.minInt, live.maxInt);
+	}
+	return true;
+}
 
 struct BuiltInImGuiGroup {
 	std::string name;
@@ -249,7 +336,7 @@ bool editBuiltInImGuiParam(RemoteUIParam &p, float controlWidth) {
 	}
 }
 
-bool drawBuiltInImGuiParam(const std::string &name, RemoteUIParam &p) {
+BuiltInImGuiParamEdit drawBuiltInImGuiParam(const std::string &name, RemoteUIParam &p, bool canRestore, bool canUndo, bool watched) {
 	ImGui::PushID(name.c_str());
 	const auto pos = ImGui::GetCursorScreenPos();
 	const float width = ImGui::GetContentRegionAvail().x;
@@ -270,7 +357,10 @@ bool drawBuiltInImGuiParam(const std::string &name, RemoteUIParam &p) {
 		ImGui::PushStyleColor(ImGuiCol_SliderGrabActive, {.35f + .42f * r, .35f + .42f * g, .35f + .42f * b, 1.f});
 	}
 	ImGui::SetNextItemWidth(controlWidth);
-	const bool changed = editBuiltInImGuiParam(p, controlWidth);
+	BuiltInImGuiParamEdit edit;
+	if (editBuiltInImGuiParam(p, controlWidth)) edit.action = BuiltInImGuiParamAction::Edit;
+	edit.active = ImGui::IsItemActive();
+	edit.activated = ImGui::IsItemActivated();
 	ImGui::PopStyleColor(tinted ? 5 : 3);
 
 	ImGui::SameLine();
@@ -280,11 +370,31 @@ bool drawBuiltInImGuiParam(const std::string &name, RemoteUIParam &p) {
 	ImGui::Dummy({controlWidth, rowHeight});
 	auto *draw = ImGui::GetWindowDrawList();
 	draw->PushClipRect(labelPos, {pos.x + width, pos.y + rowHeight}, true);
-	draw->AddText({labelPos.x, pos.y + ImGui::GetStyle().FramePadding.y}, ImGui::GetColorU32(ImGuiCol_Text), name.c_str());
+	const float markerRadius = ImGui::GetFontSize() * .15f;
+	if (watched) {
+		const ImVec4 markerColor(.35f + .55f * p.r / 255.f, .35f + .55f * p.g / 255.f, .35f + .55f * p.b / 255.f, 1.f);
+		draw->AddCircleFilled({labelPos.x + markerRadius, pos.y + rowHeight * .5f}, markerRadius, ImGui::GetColorU32(markerColor));
+	}
+	const float labelX = labelPos.x + (watched ? markerRadius * 2.f + gap : 0.f);
+	draw->AddText({labelX, pos.y + ImGui::GetStyle().FramePadding.y}, ImGui::GetColorU32(ImGuiCol_Text), name.c_str());
 	draw->PopClipRect();
-	if (ImGui::IsItemHovered()) drawBuiltInImGuiParamTooltip(name, p);
+	const bool labelHovered = ImGui::IsItemHovered();
+	const bool rowHovered = ImGui::IsWindowHovered() &&
+		ImGui::IsMouseHoveringRect(pos, {pos.x + width, pos.y + rowHeight});
+	if ((labelHovered || (rowHovered && p.type != REMOTEUI_PARAM_COLOR)) && ImGui::IsMouseReleased(ImGuiMouseButton_Right)) {
+		ImGui::OpenPopup("parameter-actions");
+	}
+	if (ImGui::BeginPopup("parameter-actions")) {
+		if (ImGui::MenuItem("Restore Launch Value", nullptr, false, canRestore)) edit.action = BuiltInImGuiParamAction::RestoreLaunch;
+		if (ImGui::MenuItem("Undo Last Edit", nullptr, false, canUndo)) edit.action = BuiltInImGuiParamAction::Undo;
+		ImGui::Separator();
+		if (ImGui::MenuItem("Watch parameter on screen", nullptr, watched)) edit.action = BuiltInImGuiParamAction::ToggleWatch;
+		ImGui::EndPopup();
+	} else if (labelHovered) {
+		drawBuiltInImGuiParamTooltip(name, p);
+	}
 	ImGui::PopID();
-	return changed;
+	return edit;
 }
 
 } // namespace
@@ -346,7 +456,6 @@ void ofxRemoteUIServer::drawBuiltInImGui() {
 
 	if (!builtInImGuiContext) {
 		ofxDearImGui::Settings settings;
-		settings.docking = false;
 		settings.viewports = true;
 		settings.iniPath = "ofxRemoteUI-imgui.ini";
 		if (!builtInImGui.setup(settings)) {
@@ -363,11 +472,18 @@ void ofxRemoteUIServer::drawBuiltInImGui() {
 		}
 		builtInImGuiGroupFont = loadBuiltInImGuiGroupFont();
 		ImGui::StyleColorsDark();
-		ImGui::GetStyle().FontScaleMain = .8f;
+		auto &style = ImGui::GetStyle();
+		style.FontScaleMain = .8f;
+		for (const auto &[color, value] : ofxRemoteUIImGuiStyle::dockColors(ofxRemoteUIImGuiStyle::defaultWindowColor())) {
+			style.Colors[color] = value;
+		}
 	}
 
 	if (!builtInImGui.begin()) return;
-	if (showBuiltInImGui) drawBuiltInImGuiWindow();
+	if (showBuiltInImGui) {
+		ImGui::DockSpaceOverViewport(0, nullptr, ImGuiDockNodeFlags_PassthruCentralNode | ImGuiDockNodeFlags_NoDockingOverCentralNode);
+		drawBuiltInImGuiWindow();
+	}
 	builtInImGui.end();
 }
 
@@ -375,19 +491,68 @@ void ofxRemoteUIServer::drawBuiltInImGuiWindow() {
 	std::vector<RemoteUIServerCallBackArg> updates;
 	std::string preset;
 	std::string presetGroup;
-	bool savePreset = false;
+	auto presetAction = BuiltInImGuiPresetAction::Load;
+	auto captureValues = [&](const std::string &group) {
+		BuiltInImGuiValues result;
+		for (const auto &[name, stored] : params) {
+			if (stored.type == REMOTEUI_PARAM_SPACER || stored.type == REMOTEUI_PARAM_UNKNOWN ||
+				(!group.empty() && stored.group != group)) continue;
+			auto live = stored;
+			readParamValue(live);
+			result.emplace(name, builtInImGuiSnapshot(live));
+		}
+		return result;
+	};
+	auto commitValue = [&](const std::string &name, RemoteUIParam &stored, RemoteUIParam live) {
+		stored = std::move(live);
+		syncPointerToParam(name);
+		RemoteUIServerCallBackArg event;
+		event.action = CLIENT_UPDATED_PARAM;
+		event.host = "localhost";
+		event.paramName = name;
+		event.param = stored;
+		updates.push_back(std::move(event));
+	};
 
 	const float scale = builtInImGuiScaleSetting();
 	ImGui::SetNextWindowSize({660.f, 640.f}, ImGuiCond_FirstUseEver);
-	ImGui::SetNextWindowSizeConstraints({320.f * scale, 200.f * scale}, {FLT_MAX, FLT_MAX});
+	prepareBuiltInImGuiPlacement(scale);
+	const auto background = ofxRemoteUIImGuiStyle::defaultWindowColor();
+	const ofxRemoteUIImGuiStyle::WindowPalette palette(background);
+	const auto menuBar = ofxRemoteUIImGuiStyle::menuBarColor(background);
+	const auto popup = palette.tone(.1f);
+	ImGui::PushStyleColor(ImGuiCol_WindowBg, background);
+	ImGui::PushStyleColor(ImGuiCol_PopupBg, popup);
+	ImGui::PushStyleColor(ImGuiCol_Border, ofxRemoteUIImGuiStyle::menuBorderColor(popup));
+	const auto dockColors = ofxRemoteUIImGuiStyle::dockColors(background);
+	for (const auto &[color, value] : dockColors) ImGui::PushStyleColor(color, value);
+	ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(.94f, .94f, .94f, 1.f));
+	ImGui::PushStyleColor(ImGuiCol_FrameBg, palette.tone(.23f));
+	ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, palette.tone(.34f));
+	ImGui::PushStyleColor(ImGuiCol_FrameBgActive, palette.tone(.40f));
+	ImGui::PushStyleColor(ImGuiCol_Button, palette.tone(.29f));
+	ImGui::PushStyleColor(ImGuiCol_ButtonHovered, palette.tone(.40f));
+	ImGui::PushStyleColor(ImGuiCol_ButtonActive, palette.tone(.48f));
+	ImGui::PushStyleColor(ImGuiCol_Header, palette.tone(.30f));
+	ImGui::PushStyleColor(ImGuiCol_HeaderHovered, palette.tone(.40f));
+	ImGui::PushStyleColor(ImGuiCol_HeaderActive, palette.tone(.48f));
+	ImGui::PushStyleColor(ImGuiCol_CheckboxSelectedBg, palette.tone(.32f));
+	ImGui::PushStyleColor(ImGuiCol_CheckMark, palette.tone(.98f));
 	ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * scale);
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {10.f * scale, 10.f * scale});
 	ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {10.f * scale, 3.f * scale});
 	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {4.f * scale, 4.f * scale});
 	ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 5.f * scale);
 	ImGui::PushStyleVar(ImGuiStyleVar_GrabRounding, 4.f * scale);
+	ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.f);
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.f);
+	ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 1.f);
+	ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, 6.f * scale);
+	ImGui::PushStyleVar(ImGuiStyleVar_MenuItemRounding, 5.f * scale);
 
-	if (ImGui::Begin("ofxRemoteUI Parameters", &showBuiltInImGui)) {
+	// Only the parameter list scrolls; keep the controls fixed in the docked panel.
+	if (ImGui::Begin(builtInImGuiWindowName, &showBuiltInImGui,
+		ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
 		// A secondary native viewport receives its keys through ImGui, outside the OF key event chain.
 		if (ImGui::GetWindowViewport() != ImGui::GetMainViewport() &&
 			ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::GetIO().WantTextInput) {
@@ -399,23 +564,45 @@ void ofxRemoteUIServer::drawBuiltInImGuiWindow() {
 		}
 		std::lock_guard<std::recursive_mutex> lock(dataMutex);
 
-		auto drawPresets = [&](const std::string &group, const std::vector<std::string> &presets) {
+		auto drawPresets = [&](const std::string &group, const std::vector<std::string> &presets, const RemoteUIParam *tint) {
 			auto &selected = builtInImGuiSelectedPresets[group];
-			const float saveWidth = ImGui::CalcTextSize("+").x + ImGui::GetStyle().FramePadding.x * 2.f;
-			ImGui::SetNextItemWidth(std::max(1.f, ImGui::GetContentRegionAvail().x - saveWidth - ImGui::GetStyle().ItemSpacing.x));
-			if (ImGui::BeginCombo("##presets", selected.empty() ? "Load preset" : selected.c_str())) {
+			const bool hasSelected = std::find(presets.begin(), presets.end(), selected) != presets.end();
+			const auto spacing = ImGui::GetStyle().ItemSpacing.x;
+			const float buttonWidth = std::max(ImGui::CalcTextSize("+").x, ImGui::CalcTextSize("-").x) +
+				ImGui::GetStyle().FramePadding.x * 2.f;
+			const auto color = [tint](float base, float amount) {
+				return ImVec4(base + tint->r / 255.f * amount, base + tint->g / 255.f * amount,
+					base + tint->b / 255.f * amount, 1.f);
+			};
+			if (tint) {
+				ImGui::PushStyleColor(ImGuiCol_FrameBg, color(.12f, .32f));
+				ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, color(.16f, .38f));
+				ImGui::PushStyleColor(ImGuiCol_FrameBgActive, color(.20f, .42f));
+				ImGui::PushStyleColor(ImGuiCol_Button, color(.16f, .40f));
+				ImGui::PushStyleColor(ImGuiCol_ButtonHovered, color(.20f, .48f));
+			}
+			ImGui::SetNextItemWidth(std::max(1.f, ImGui::GetContentRegionAvail().x - 2.f * (buttonWidth + spacing)));
+			if (ImGui::BeginCombo("##presets", hasSelected ? selected.c_str() : "Load preset")) {
 				for (size_t i = 0; i < presets.size(); ++i) {
 					ImGui::PushID(static_cast<int>(i));
 					if (ImGui::Selectable(presets[i].c_str(), selected == presets[i])) {
 						preset = presets[i];
 						presetGroup = group;
+						presetAction = BuiltInImGuiPresetAction::Load;
 					}
 					ImGui::PopID();
 				}
 				ImGui::EndCombo();
 			}
+			if (tint) ImGui::PopStyleColor(5);
+			const auto presetButton = [&](const char *label) {
+				if (tint) ofxRemoteUIImGuiStyle::pushGroupButtonColors(tint->r / 255.f, tint->g / 255.f, tint->b / 255.f);
+				const bool pressed = ImGui::Button(label, {buttonWidth, 0.f});
+				if (tint) ImGui::PopStyleColor(3);
+				return pressed;
+			};
 			ImGui::SameLine();
-			if (ImGui::Button("+")) {
+			if (presetButton("+")) {
 				builtInImGuiPresetName[0] = '\0';
 				ImGui::OpenPopup("Save preset");
 			}
@@ -430,7 +617,26 @@ void ofxRemoteUIServer::drawBuiltInImGuiWindow() {
 				if (ImGui::Button(exists ? "Overwrite" : "Save")) {
 					preset = name;
 					presetGroup = group;
-					savePreset = true;
+					presetAction = BuiltInImGuiPresetAction::Save;
+					ImGui::CloseCurrentPopup();
+				}
+				ImGui::EndDisabled();
+				ImGui::SameLine();
+				if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
+				ImGui::EndPopup();
+			}
+			ImGui::SameLine();
+			ImGui::BeginDisabled(!hasSelected);
+			if (presetButton("-")) ImGui::OpenPopup("Delete preset");
+			ImGui::EndDisabled();
+			ImGui::SetItemTooltip("Delete the selected preset");
+			if (ImGui::BeginPopup("Delete preset")) {
+				ImGui::Text("Delete \"%s\"?", selected.c_str());
+				ImGui::BeginDisabled(!hasSelected);
+				if (ImGui::Button("Delete")) {
+					preset = selected;
+					presetGroup = group;
+					presetAction = BuiltInImGuiPresetAction::Delete;
 					ImGui::CloseCurrentPopup();
 				}
 				ImGui::EndDisabled();
@@ -442,30 +648,43 @@ void ofxRemoteUIServer::drawBuiltInImGuiWindow() {
 
 		if (ImGui::BeginTable("toolbar", 2, ImGuiTableFlags_SizingStretchSame)) {
 			ImGui::TableNextColumn();
+			ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg0, ImGui::GetColorU32(menuBar));
 			ImGui::TextUnformatted("Global Presets");
 			ImGui::PushID("global-presets");
-			drawPresets("", presetsCached);
+			drawPresets("", presetsCached, nullptr);
 			ImGui::PopID();
 
 			ImGui::TableNextColumn();
 			ImGui::TextUnformatted("Filter Parameters");
-			const float clearWidth = ImGui::CalcTextSize("Clear").x + ImGui::GetStyle().FramePadding.x * 2.f;
-			ImGui::SetNextItemWidth(std::max(1.f, ImGui::GetContentRegionAvail().x - clearWidth - ImGui::GetStyle().ItemSpacing.x));
+			const auto &style = ImGui::GetStyle();
+			const float clearWidth = ImGui::CalcTextSize("Clear").x + style.FramePadding.x * 2.f;
+			const char *descriptionLabel = "Desc.";
+			const float checkboxWidth = ImGui::GetFrameHeight() + style.ItemInnerSpacing.x + ImGui::CalcTextSize(descriptionLabel).x;
+			ImGui::SetNextItemWidth(std::max(1.f, ImGui::GetContentRegionAvail().x - clearWidth - checkboxWidth - style.ItemSpacing.x * 2.f));
 			ImGui::InputTextWithHint("##filter", "Search parameters", builtInImGuiFilter, sizeof(builtInImGuiFilter));
+			ImGui::SameLine();
+			ImGui::Checkbox(descriptionLabel, &builtInImGuiSearchDescriptions);
+			ImGui::SetItemTooltip("Include parameter descriptions in the search");
 			ImGui::SameLine();
 			if (ImGui::Button("Clear")) builtInImGuiFilter[0] = '\0';
 			ImGui::EndTable();
 		}
 		ImGui::Separator();
 
-		const std::string filter = ofToLower(builtInImGuiFilter);
-		auto matches = [&](const std::string &value) {
-			return filter.empty() || ofToLower(value).find(filter) != std::string::npos;
-		};
+		builtInImGuiSearch.setQuery(builtInImGuiFilter, params.size());
+		const bool filtering = !builtInImGuiSearch.empty();
 
-		if (ImGui::BeginChild("parameters")) {
-			std::vector<BuiltInImGuiGroup> groups;
-			std::unordered_map<std::string, size_t> groupIndices;
+		std::vector<BuiltInImGuiGroup> groups;
+		std::unordered_map<std::string, size_t> groupIndices;
+		bool gestureActive = false;
+		const auto &layout = ImGui::GetStyle();
+		const float frameHeight = ImGui::GetFrameHeight();
+		const float slotHeight = (ImGui::GetTextLineHeight() + frameHeight) * .5f;
+		const float slotInset = (frameHeight - slotHeight) * .5f;
+		// The flat slot buttons inherit the collapse button's text baseline on this line.
+		const float footerRowHeight = std::max(frameHeight, slotInset + slotHeight + layout.FramePadding.y);
+		const float footerHeight = std::ceil(footerRowHeight + std::max(1.f, layout.SeparatorSize) + 2.f * layout.ItemSpacing.y);
+		if (ImGui::BeginChild("parameters", {0.f, -footerHeight})) {
 			for (const auto &entry : orderedKeys) {
 				const auto param = params.find(entry.second);
 				if (param == params.end() || param->second.type == REMOTEUI_PARAM_UNKNOWN) continue;
@@ -482,10 +701,12 @@ void ofxRemoteUIServer::drawBuiltInImGuiWindow() {
 			size_t remainingRows = 0;
 			for (auto &group : groups) {
 				const auto &title = group.header ? group.header->stringVal : group.name;
-				const bool wholeGroup = filter.empty() || (group.isNamed() && (matches(title) || matches(group.name)));
+				const bool wholeGroup = !filtering || (group.isNamed() &&
+					(builtInImGuiSearch.matches(title) || builtInImGuiSearch.matches(group.name)));
 				if (!wholeGroup) {
 					group.params.erase(std::remove_if(group.params.begin(), group.params.end(), [&](const std::string *name) {
-						return !matches(*name) && !matches(params.at(*name).description);
+						return !builtInImGuiSearch.matches(*name) &&
+							(!builtInImGuiSearchDescriptions || !builtInImGuiSearch.matches(params.at(*name).description));
 					}), group.params.end());
 					if (group.params.empty()) continue;
 				}
@@ -528,7 +749,7 @@ void ofxRemoteUIServer::drawBuiltInImGuiWindow() {
 				bool expanded = true;
 				if (group.isNamed() && ImGui::BeginTable("group-header", 2, ImGuiTableFlags_SizingStretchProp)) {
 					const auto &title = group.header ? group.header->stringVal : group.name;
-					ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthStretch, 2.f);
+					ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthStretch, 1.f);
 					ImGui::TableSetupColumn("Presets", ImGuiTableColumnFlags_WidthStretch, 1.f);
 					ImGui::TableNextColumn();
 					if (group.header && group.header->a) {
@@ -537,32 +758,65 @@ void ofxRemoteUIServer::drawBuiltInImGuiWindow() {
 						ImGui::PushStyleColor(ImGuiCol_HeaderHovered, {p.r / 300.f, p.g / 300.f, p.b / 300.f, p.a / 255.f});
 						ImGui::PushStyleColor(ImGuiCol_HeaderActive, {p.r / 255.f, p.g / 255.f, p.b / 255.f, p.a / 255.f});
 					}
-					expanded = drawBuiltInImGuiGroupTitle(title, builtInImGuiGroupFont, !filter.empty());
+					if (!filtering) ImGui::SetNextItemOpen(!builtInImGuiCollapsedGroups.count(group.name), ImGuiCond_Always);
+					expanded = drawBuiltInImGuiGroupTitle(title, builtInImGuiGroupFont, filtering);
+					if (!filtering && ImGui::IsItemToggledOpen()) {
+						if (expanded) builtInImGuiCollapsedGroups.erase(group.name);
+						else builtInImGuiCollapsedGroups.insert(group.name);
+					}
 					if (group.header && group.header->a) ImGui::PopStyleColor(3);
 
 					ImGui::TableNextColumn();
 					const auto list = groupPresetsCached.find(group.name);
 					const std::vector<std::string> empty;
-					drawPresets(group.name, list != groupPresetsCached.end() ? list->second : empty);
+					drawPresets(group.name, list != groupPresetsCached.end() ? list->second : empty, group.header);
 					ImGui::EndTable();
 				}
 
-				if (expanded) {
-					for (const auto *name : group.params) {
-						auto &stored = params.at(*name);
-						auto live = stored;
-						readParamValue(live);
-						if (!drawBuiltInImGuiParam(*name, live)) continue;
-
-						stored = std::move(live);
-						syncPointerToParam(*name);
-						RemoteUIServerCallBackArg event;
-						event.action = CLIENT_UPDATED_PARAM;
-						event.host = "localhost";
-						event.paramName = *name;
-						event.param = stored;
-						updates.push_back(std::move(event));
+				if (expanded && !group.params.empty()) {
+					auto *columns = ImGui::GetCurrentWindow()->DC.CurrentColumns;
+					const float columnStart = columns ? columns->LineMinY : 0.f;
+					ImGuiListClipper clipper;
+					clipper.Begin(static_cast<int>(group.params.size()));
+					while (clipper.Step()) {
+						for (int row = clipper.DisplayStart; row < clipper.DisplayEnd; ++row) {
+							const auto *name = group.params[row];
+							auto &stored = params.at(*name);
+							auto live = stored;
+							readParamValue(live);
+							const auto before = live;
+							const auto launch = builtInImGuiLaunchValues.find(*name);
+							const auto undo = builtInImGuiUndoValues.find(*name);
+							const bool watched = std::find(paramsToWatch.begin(), paramsToWatch.end(), *name) != paramsToWatch.end();
+							const auto edit = drawBuiltInImGuiParam(*name, live, launch != builtInImGuiLaunchValues.end(),
+								undo != builtInImGuiUndoValues.end(), watched);
+							if (edit.action == BuiltInImGuiParamAction::ToggleWatch) {
+								if (watched) removeParamWatch(*name);
+								else watchParamOnScreen(*name);
+								continue;
+							}
+							const bool sameGesture = edit.active && !edit.activated && builtInImGuiUndoGesture == *name;
+							gestureActive |= sameGesture;
+							if (edit.action == BuiltInImGuiParamAction::None) continue;
+							if (edit.action == BuiltInImGuiParamAction::RestoreLaunch) restoreBuiltInImGuiSnapshot(live, launch->second);
+							if (edit.action == BuiltInImGuiParamAction::Undo) {
+								restoreBuiltInImGuiSnapshot(live, undo->second);
+								builtInImGuiUndoValues.erase(undo);
+							}
+							if (live.isEqualTo(before)) continue;
+							if (edit.action != BuiltInImGuiParamAction::Undo && !sameGesture) {
+								builtInImGuiUndoValues[*name] = builtInImGuiSnapshot(before);
+							}
+							if (edit.active && edit.action == BuiltInImGuiParamAction::Edit) {
+								builtInImGuiUndoGesture = *name;
+								gestureActive = true;
+							}
+							commitValue(*name, stored, std::move(live));
+						}
 					}
+					// Clipper seeks update the legacy column's current line start.
+					// The next column still needs to start at the top of the list.
+					if (columns) columns->LineMinY = columnStart;
 				}
 				ImGui::PopID();
 
@@ -573,33 +827,111 @@ void ofxRemoteUIServer::drawBuiltInImGuiWindow() {
 				const ImU32 fill = tint && tint->a
 					? ImGui::GetColorU32(ImVec4(tint->r / 255.f, tint->g / 255.f, tint->b / 255.f, .18f))
 					: ImGui::GetColorU32(ImGuiCol_ChildBg);
-				draw->AddRectFilled(groupMin, {groupMin.x + groupWidth, groupBottom}, fill, 5.f * scale);
+				const ImVec2 groupMax(groupMin.x + groupWidth, groupBottom);
+				if (ImGui::IsRectVisible(groupMin, groupMax)) draw->AddRectFilled(groupMin, groupMax, fill, 5.f * scale);
 				groupLayers.Merge(draw);
 				ImGui::Spacing();
 			}
 			if (columnCount > 1) ImGui::Columns(1);
-			if (visibleGroups.empty()) ImGui::TextDisabled("%s", filter.empty() ? "No parameters shared" : "No matching parameters");
+			if (visibleGroups.empty()) ImGui::TextDisabled("%s", !filtering ? "No parameters shared" : "No matching parameters");
 		}
 		ImGui::EndChild();
+		if (!gestureActive) builtInImGuiUndoGesture.clear();
+
+		ImGui::Separator();
+		const bool hasGroups = std::any_of(groups.begin(), groups.end(), [](const auto &group) { return group.isNamed(); });
+		const bool allCollapsed = hasGroups && std::all_of(groups.begin(), groups.end(), [&](const auto &group) {
+			return !group.isNamed() || builtInImGuiCollapsedGroups.count(group.name) > 0;
+		});
+		ImGui::BeginDisabled(!hasGroups);
+		if (ImGui::Button(allCollapsed ? "Expand all" : "Collapse all")) {
+			builtInImGuiCollapsedGroups.clear();
+			if (!allCollapsed) {
+				for (const auto &group : groups) {
+					if (group.isNamed()) builtInImGuiCollapsedGroups.insert(group.name);
+				}
+			}
+		}
+		ImGui::EndDisabled();
+
+		const auto slotCount = builtInImGuiSlots.size();
+		const float slotGap = std::round(3.f * scale);
+		const float slotsStart = ImGui::GetCursorPosX();
+		const float available = ImGui::GetContentRegionAvail().x;
+		const float collapseEnd = ImGui::GetItemRectMax().x - ImGui::GetWindowPos().x;
+		const float slotsAvail = std::max(1.f, slotsStart + available - collapseEnd - slotGap * slotCount);
+		const float slotWidth = std::min(slotHeight, slotsAvail / slotCount);
+		const float slotsWidth = slotWidth * slotCount + slotGap * (slotCount - 1);
+		ImGui::SameLine(slotsStart + available - slotsWidth);
+		ImGui::SetCursorPosY(ImGui::GetCursorPosY() + slotInset);
+		const float slotY = ImGui::GetCursorPosY();
+		for (size_t i = 0; i < slotCount; ++i) {
+			if (i > 0) {
+				ImGui::SameLine(0.f, slotGap);
+				ImGui::SetCursorPosY(slotY);
+			}
+			ImGui::PushID(static_cast<int>(i));
+			auto &slot = builtInImGuiSlots[i];
+			const bool filled = !slot.empty();
+			const auto label = filled ? std::to_string(i + 1) + "###slot" : "###slot";
+			if (ofxRemoteUIImGuiStyle::drawSlotButton(label.c_str(), {slotWidth, slotHeight},
+				ImGui::GetStyle().FontSizeBase * scale, filled, true)) {
+				if (!filled) {
+					slot = captureValues("");
+				} else {
+					for (const auto &[name, saved] : slot) {
+						const auto found = params.find(name);
+						if (found == params.end()) continue;
+						auto live = found->second;
+						readParamValue(live);
+						const auto before = live;
+						if (restoreBuiltInImGuiSnapshot(live, saved) && !live.isEqualTo(before)) {
+							builtInImGuiUndoValues[name] = builtInImGuiSnapshot(before);
+							commitValue(name, found->second, std::move(live));
+						}
+					}
+				}
+			}
+			if (filled && ImGui::BeginPopupContextItem("slot-actions")) {
+				if (ImGui::MenuItem("Delete slot")) slot.clear();
+				ImGui::EndPopup();
+			} else {
+				if (filled) ImGui::SetItemTooltip("Load slot %zu (%zu parameters)\nRight-click to delete", i + 1, slot.size());
+				else ImGui::SetItemTooltip("Capture all current values in slot %zu until quit", i + 1);
+			}
+			ImGui::PopID();
+		}
 	}
 	ImGui::End();
-	ImGui::PopStyleVar(5);
+	ImGui::PopStyleVar(10);
+	ImGui::PopStyleColor(15 + static_cast<int>(dockColors.size()));
 	ImGui::PopFont();
 
-	if (!preset.empty()) {
+	if (!preset.empty() && presetAction == BuiltInImGuiPresetAction::Delete) {
+		deleteBuiltInPreset(preset, presetGroup);
+	} else if (!preset.empty()) {
 		const bool global = presetGroup.empty();
 		const auto path = std::string(OFXREMOTEUI_PRESET_DIR) + "/" + (global ? "" : presetGroup + "/") +
 			preset + "." + OFXREMOTEUI_PRESET_FILE_EXTENSION;
 		RemoteUIServerCallBackArg event;
 		event.msg = preset;
 		event.group = presetGroup;
-		if (savePreset) {
+		if (presetAction == BuiltInImGuiPresetAction::Save) {
 			if (global) saveToXML(path);
 			else saveGroupToXML(path, presetGroup);
 			refreshPresetsCache();
 			event.action = global ? CLIENT_SAVED_PRESET : CLIENT_SAVED_GROUP_PRESET;
 		} else {
+			std::lock_guard<std::recursive_mutex> lock(dataMutex);
+			const auto before = captureValues(presetGroup);
 			loadFromXML(path);
+			const auto after = captureValues(presetGroup);
+			for (const auto &[name, previous] : before) {
+				const auto current = after.find(name);
+				if (current != after.end() && previous.type == current->second.type && !previous.isEqualTo(current->second)) {
+					builtInImGuiUndoValues[name] = previous;
+				}
+			}
 			if (global) lastChosenPreset = preset;
 			event.action = global ? CLIENT_DID_SET_PRESET : CLIENT_DID_SET_GROUP_PRESET;
 			if (!global) event.msg = presetGroup;

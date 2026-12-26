@@ -1,8 +1,8 @@
+#include "ofxRemoteUIImGuiStyle.h"
 #include "ofAppImGuiHelpers.h"
 #include "ClientStyle.h"
 #include "imgui.h"
 #include <algorithm>
-#include <cctype>
 #include <cmath>
 
 namespace ofAppImGuiHelpers {
@@ -67,20 +67,9 @@ void prepareSecondaryWindow() {
 
 void applyWindowColor(const float color[4]) {
 	ImGuiStyle &style = ImGui::GetStyle();
-	const auto linearChannel = [](float channel) {
-		channel = std::clamp(channel, 0.f, 1.f);
-		return channel <= .04045f ? channel / 12.92f : std::pow((channel + .055f) / 1.055f, 2.4f);
-	};
-	const float luminance = .2126f * linearChannel(color[0]) + .7152f * linearChannel(color[1]) + .0722f * linearChannel(color[2]);
-	const bool lightWindow = luminance > .179f;
-	float hue, saturation, value;
-	ImGui::ColorConvertRGBtoHSV(color[0], color[1], color[2], hue, saturation, value);
-	const auto tone = [&](float brightness, float alpha = 1.f) {
-		if (lightWindow) brightness = 1.f - brightness;
-		float r, g, b;
-		ImGui::ColorConvertHSVtoRGB(hue, saturation * .8f, brightness, r, g, b);
-		return ImVec4(r, g, b, alpha);
-	};
+	const ofxRemoteUIImGuiStyle::WindowPalette palette({color[0], color[1], color[2], color[3]});
+	const auto tone = [&](float brightness, float alpha = 1.f) { return palette.tone(brightness, alpha); };
+	const bool lightWindow = palette.light;
 	style.AntiAliasedLines = true;
 	style.AntiAliasedFill = true;
 	style.Colors[ImGuiCol_WindowBg] = ImVec4(color[0], color[1], color[2], color[3]);
@@ -153,13 +142,5 @@ const char *paramTypeName(RemoteUIParamType type) {
 		case REMOTEUI_PARAM_SPACER: return "Group";
 		default: return "Unknown";
 	}
-}
-
-bool containsCaseInsensitive(const std::string &text, const std::string &query) {
-	if (query.empty()) return true;
-	std::string a = text, b = query;
-	std::transform(a.begin(), a.end(), a.begin(), [](unsigned char c) { return (char)std::tolower(c); });
-	std::transform(b.begin(), b.end(), b.begin(), [](unsigned char c) { return (char)std::tolower(c); });
-	return a.find(b) != std::string::npos;
 }
 }
