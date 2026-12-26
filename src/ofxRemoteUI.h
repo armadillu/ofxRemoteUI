@@ -312,6 +312,7 @@ protected:
 	void syncAllParamsToPointers();
 	void syncAllPointersToParams();
 	void syncParamToPointer(const std::string & paramName); //copies the param0s pointer value over the value
+	static void readParamValue(RemoteUIParam &param);
 	void syncPointerToParam(const std::string & paramName); //the other way around
 	bool addParamToDB(const RemoteUIParam & p, const std::string & paramName);
 

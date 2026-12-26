@@ -562,8 +562,10 @@ void ofxRemoteUI::syncPointerToParam(const std::string & paramName){
 
 
 void ofxRemoteUI::syncParamToPointer(const std::string & paramName){
+	readParamValue(params[paramName]);
+}
 
-	RemoteUIParam & p = params[paramName];
+void ofxRemoteUI::readParamValue(RemoteUIParam &p){
 
 	if (p.readValueBinding){
 		p.readValueBinding(p);

@@ -3,6 +3,14 @@
 #include "ofxRemoteUIBuiltInClient.h"
 #include <cfloat>
 
+namespace {
+constexpr float classicColorShadowOffset = 1.f;
+constexpr float classicColorSwatchHeight = .85f;
+constexpr float classicColumnGutter = 6.f;
+constexpr float classicLabelGap = 4.f;
+constexpr float classicValuePadding = 2.f;
+}
+
 ofxRemoteUIBuiltInClient::ofxRemoteUIBuiltInClient(){
 	uiLines.setMode(OF_PRIMITIVE_LINES);
 }
@@ -35,6 +43,7 @@ void ofxRemoteUIBuiltInClient::drawUiWithFontStash(const std::string &fontPath, 
 		ofRectangle r = font.getBBox("M", fontSize, 0, 0);
 		lineH = ceil(r.height * 1.75);
 		charW = r.width;
+		updateColumnMetrics();
 		clearLayout();
 	}else{
 		ofLogError("ofxRemoteUIServer") << "Can't use ofxFontStash with the Programmable Renderer!";
@@ -54,6 +63,7 @@ void ofxRemoteUIBuiltInClient::drawUiWithFontStash2(const std::string &fontPath,
 	ofRectangle r = font2.getTextBounds("Mp", style, 0, 0);
 	charW = r.width;
 	lineH = ceil(r.height * 1.25);
+	updateColumnMetrics();
 	clearLayout();
 }
 #endif
@@ -77,15 +87,36 @@ void ofxRemoteUIBuiltInClient::drawUiWithSlug(const std::string &fontPath, float
 	lineH = std::ceil(std::max(bounds.height * 1.25f, fontSize * 1.2f));
 	slugFontSize = fontSize;
 	fontRenderer = RENDER_WITH_OFXSLUG;
+	updateColumnMetrics();
 	onScreenNotifications.drawUiWithSlug(&slugFont);
 	clearLayout();
 }
 
-void ofxRemoteUIBuiltInClient::queueSlugText(const std::string &text, float x, float baseline){
+void ofxRemoteUIBuiltInClient::queueSlugText(const std::string &text, float x, float baseline, float maxWidth){
 	if(text.empty()) return;
 	const ofxSlug::Style style("mono", slugFontSize, ofGetStyle().color);
 	if(style.color.a == 0) return;
 	auto items = slugFont.parseText(text, style);
+	if(maxWidth >= 0.f){
+		float advance = 0.f;
+		auto end = items.begin();
+		while(end != items.end() && advance + end->advance <= maxWidth){
+			advance += end->advance;
+			++end;
+		}
+		if(end != items.end()){
+			items.erase(end, items.end());
+			auto ellipsis = slugFont.parseText("…", style);
+			const float ellipsisWidth = ellipsis.front().advance;
+			if(ellipsisWidth > 0 && ellipsisWidth <= maxWidth){
+				while(!items.empty() && advance + ellipsisWidth > maxWidth){
+					advance -= items.back().advance;
+					items.pop_back();
+				}
+				items.push_back(std::move(ellipsis.front()));
+			}
+		}
+	}
 	if(text.find_first_of("\r\n\t") == std::string::npos){
 		slugLines.push_back({x, baseline, std::move(items)});
 		return;
@@ -130,6 +161,7 @@ void ofxRemoteUIBuiltInClient::drawUiWithBitmapFont(ofxRemoteUISimpleNotificatio
 	onScreenNotifications.drawUiWithBitmapFont();
 	charW = 8;
 	lineH = ruiLineH;
+	updateColumnMetrics();
 	clearLayout();
 }
 
@@ -165,6 +197,79 @@ void ofxRemoteUIBuiltInClient::drawString(const std::string & text, float x, flo
 		case RENDER_WITH_OFXSLUG: queueSlugText(text, x, y + lineH * 0.125f); break;
 		#endif
 		default:break;
+	}
+}
+
+void ofxRemoteUIBuiltInClient::drawFittedText(const std::string &text, float x, float y, float width){
+	if(width <= 0.f) return;
+	const auto line = text.substr(0, text.find_first_of("\r\n\t"));
+	#ifdef USE_OFX_SLUG
+	if(fontRenderer == RENDER_WITH_OFXSLUG){
+		queueSlugText(line, x, y + lineH * 0.125f, width);
+		return;
+	}
+	#endif
+
+
+	if(measureTextRight(line) <= width){
+		drawString(line, x, y);
+		return;
+	}
+
+	const std::string ellipsis = measureTextRight("...") <= width ? "..." : "";
+	std::string fitted;
+	for(auto codepoint : ofUTF8Iterator(line)){
+		const auto next = ofUTF8ToString(codepoint);
+		if(measureTextRight(fitted + next + ellipsis) > width) break;
+		fitted += next;
+	}
+	drawString(fitted + ellipsis, x, y);
+}
+
+float ofxRemoteUIBuiltInClient::measureTextRight(const std::string &text){
+	#ifdef USE_OFX_SLUG
+	if(fontRenderer == RENDER_WITH_OFXSLUG){
+		const ofxSlug::Style style("mono", slugFontSize);
+		return slugFont.getTextBounds(text, style, 0.f, 0.f).getRight();
+	}
+	#endif
+	#ifdef USE_OFX_FONTSTASH
+	if(fontRenderer == RENDER_WITH_OFXFONTSTASH) return font.getBBox(text, fontSize, 0, 0).getRight();
+	#endif
+	#ifdef USE_OFX_FONTSTASH2
+	if(fontRenderer == RENDER_WITH_OFXFONTSTASH2){
+		const ofxFontStash2::Style style("mono", fontSize2);
+		return font2.getTextBounds(text, style, 0, 0).getRight();
+	}
+	#endif
+	return text.size() * charW;
+}
+
+void ofxRemoteUIBuiltInClient::updateColumnMetrics(){
+	char sample[] = "[000,000,000,000]";
+	float colorValueWidth = 0.f;
+	for(char digit = '0'; digit <= '9'; ++digit){
+		for(char &ch : sample){
+			if(ch >= '0' && ch <= '9') ch = digit;
+		}
+		colorValueWidth = std::max(colorValueWidth, measureTextRight(sample));
+	}
+	valueColumnWidth = std::ceil(colorValueWidth + classicColorShadowOffset + classicValuePadding);
+	minimumLabelTextWidth = measureTextRight(">>*M...");
+}
+
+void ofxRemoteUIBuiltInClient::updateColumnWidth(int screenWidth){
+	const float swatchWidth = 1.f + lineH * classicColorSwatchHeight;
+	const int minimum = std::ceil(minimumLabelTextWidth + swatchWidth + classicLabelGap +
+		valueColumnWidth + classicColumnGutter);
+
+	// Keep the RGBA field and space for a clipped label even in narrower windows.
+	const float visibleWidth = std::floor(screenWidth / uiScale - lineH * 3.f);
+	const float maximum = std::max(float(minimum), visibleWidth);
+	const int width = static_cast<int>(ofClamp(requestedColumnWidth, minimum, maximum));
+	if(width != uiColumnWidth){
+		uiColumnWidth = width;
+		clearLayout();
 	}
 }
 
@@ -218,17 +323,17 @@ void ofxRemoteUIBuiltInClient::drawOverlay(const View &view, int screenW, int sc
 	int x = padding;
 	int initialY = lineH * 2;
 	int y = initialY;
+	updateColumnWidth(screenW);
 	int colw = uiColumnWidth;
-	int realColW = colw * 0.9;
-	int valOffset = realColW * 0.7;
-	int valSpaceW = realColW - valOffset;
+	const float rowWidth = colw - classicColumnGutter;
+	const float valOffset = rowWidth - valueColumnWidth;
+	const float valueTextWidth = valueColumnWidth - classicValuePadding;
 	int spacing = lineH;
 	int bottomBarHeight = lineH * 4.25;
+	// Bitmap text advances 13.6 pixels between footer lines, tighter than the parameter rows.
+	if(fontRenderer == RENDER_WITH_OF_BITMAP_FONT) bottomBarHeight = lineH * 3.65f;
 	#ifdef USE_OFX_SLUG
 	if(fontRenderer == RENDER_WITH_OFXSLUG) bottomBarHeight = lineH * 5.25f;
-	#ifdef RUI_HAS_BUILT_IN_IMGUI
-	bottomBarHeight += lineH;
-	#endif
 	#endif
 	int frameNum = ofGetFrameNum();
 	const bool blinkOn = (ofGetElapsedTimeMillis() * 20 / 1000) % 2 == 0;
@@ -242,7 +347,7 @@ void ofxRemoteUIBuiltInClient::drawOverlay(const View &view, int screenW, int sc
 
 		std::string reachableAt = "Server reachable at " + view.computerIP + ":" + ofToString(view.port) + " (OSC)";
 		#ifndef NO_RUI_WEB_INTERFACE
-		reachableAt += " http://" + view.computerIP + ":" + ofToString(view.webPort) + "(WebGUI)";
+		reachableAt += " http://" + view.computerIP + ":" + ofToString(view.webPort) + " (WebGUI)";
 		#endif
 
 		ofSetColor(255);
@@ -253,9 +358,6 @@ void ofxRemoteUIBuiltInClient::drawOverlay(const View &view, int screenW, int sc
 		"','/'.' to scroll. 'w' to toggle watch. 'TAB' to hide. 'RETURN' to cycle RGBA comp.";
 		#ifndef NO_RUI_WEB_INTERFACE
 		instructions += " Press 'c' to launch a web client.";
-		#endif
-		#ifdef RUI_HAS_BUILT_IN_IMGUI
-		instructions += "\nHold Shift with the interface key to open the ImGui client.";
 		#endif
 
 		drawString(instructions,
@@ -321,23 +423,17 @@ void ofxRemoteUIBuiltInClient::drawOverlay(const View &view, int screenW, int sc
 		//param list
 		for(const auto &entry : view.orderedKeys){
 			const int i = entry.first;
-			std::string key = entry.second;
+			const auto &key = entry.second;
 			auto param = view.params.find(key);
 			if(param == view.params.end()) continue;
 			const RemoteUIParam &p = param->second;
-			int chars = key.size();
-			int charw = 9;
-			int column2MaxLen = ceil(valSpaceW / charw) + 1;
-			int stringw = chars * charw;
-			if (stringw > valOffset){
-				key = key.substr(0, (valOffset) / charw );
-			}
+			const float valueX = x + valOffset;
 
 			if(p.type == REMOTEUI_PARAM_SPACER){
 				flushText();
 				ofColor c = ofColor(p.r, p.g, p.b);
 				ofSetColor(c * 0.3);
-				ofDrawRectangle(x , -spacing + y + spacing * 0.33, realColW, spacing);
+				ofDrawRectangle(x , -spacing + y + spacing * 0.33, rowWidth, spacing);
 			}
 			if (view.selectedItem != i){
 				ofSetColor(p.r, p.g, p.b);
@@ -348,55 +444,53 @@ void ofxRemoteUIBuiltInClient::drawOverlay(const View &view, int screenW, int sc
 
 			if(p.type != REMOTEUI_PARAM_SPACER){
 				std::string sel = (view.selectedItem == i) ? ">>" : "  ";
-				const bool watched = std::find(view.paramsToWatch.begin(), view.paramsToWatch.end(), entry.second) != view.paramsToWatch.end();
-				drawString(sel + (watched ? "*" : " ") + key, x, y);
+				const bool watched = std::find(view.paramsToWatch.begin(), view.paramsToWatch.end(), key) != view.paramsToWatch.end();
+				const float swatchWidth = p.type == REMOTEUI_PARAM_COLOR ? 1.f + spacing * classicColorSwatchHeight : 0.f;
+				drawFittedText(sel + (watched ? "*" : " ") + key, x, y, valOffset - swatchWidth - classicLabelGap);
 			}else{
-				drawString("+ " + p.stringVal, x,y);
+				const float titleWidth = presetsForGroup(p.group).empty() ? rowWidth : valOffset;
+				drawFittedText("+ " + p.stringVal, x, y, titleWidth - classicLabelGap);
 			}
 
 			switch (p.type) {
 				case REMOTEUI_PARAM_FLOAT:
-					drawString(ofToString(p.floatVal), x + valOffset, y);
+					drawFittedText(ofToString(p.floatVal), valueX, y, valueTextWidth);
 					break;
 				case REMOTEUI_PARAM_ENUM: {
 					int index = p.intVal - p.minInt;
 					if (index >= 0 && index < p.enumList.size()) {
-						std::string val = p.enumList[index];
-						if (val.length() > column2MaxLen) {
-							val = val.substr(0, column2MaxLen);
-						}
-						drawString(val, x + valOffset, y);
+						drawFittedText(p.enumList[index], valueX, y, valueTextWidth);
 					}else {
-						drawString(ofToString(p.intVal), x + valOffset, y);
+						drawFittedText(ofToString(p.intVal), valueX, y, valueTextWidth);
 					}
 				}break;
 				case REMOTEUI_PARAM_INT:
-					drawString(ofToString(p.intVal), x + valOffset, y);
+					drawFittedText(ofToString(p.intVal), valueX, y, valueTextWidth);
 					break;
 				case REMOTEUI_PARAM_BOOL:
-					drawString(p.boolVal ? "true" : "false", x + valOffset, y);
+					drawFittedText(p.boolVal ? "true" : "false", valueX, y, valueTextWidth);
 					break;
 				case REMOTEUI_PARAM_STRING:
-					drawString(p.stringVal, x + valOffset, y);
+					drawFittedText(p.stringVal, valueX, y, valueTextWidth);
 					break;
 				case REMOTEUI_PARAM_COLOR:{
 					flushText();
 					ofPushStyle();
 					ofSetColor(p.redVal, p.greenVal, p.blueVal, p.alphaVal);
-					ofDrawRectangle(x + valOffset - 1, y - spacing * 0.6, -spacing * 0.85, spacing * 0.85);
+					ofDrawRectangle(valueX - 1, y - spacing * 0.6, -spacing * classicColorSwatchHeight, spacing * classicColorSwatchHeight);
 					char aux[200];
 					sprintf(aux, "[%0*d,%0*d,%0*d,%0*d]", 3, p.redVal, 3, p.greenVal, 3, p.blueVal, 3, p.alphaVal);
 					ofSetColor(0); //shadow
-					drawString(aux, x + valOffset + 1, y + 1);
+					drawString(aux, valueX + classicColorShadowOffset, y + 1);
 					ofSetColor(255);
-					drawString(aux, x + valOffset, y);
+					drawString(aux, valueX, y);
 					if(view.selectedItem == i){
 						ofSetColor(textBlinkC);
 						switch (view.selectedColorComp) {
-							case 0: drawString(" ___", x + valOffset, y + 4); break;
-							case 1: drawString("     ___", x + valOffset, y + 4); break;
-							case 2: drawString("         ___", x + valOffset, y + 4); break;
-							case 3: drawString("             ___", x + valOffset, y + 4); break;
+							case 0: drawString(" ___", valueX, y + 4); break;
+							case 1: drawString("     ___", valueX, y + 4); break;
+							case 2: drawString("         ___", valueX, y + 4); break;
+							case 3: drawString("             ___", valueX, y + 4); break;
 						}
 					}
 					ofPopStyle();
@@ -407,15 +501,11 @@ void ofxRemoteUIBuiltInClient::drawOverlay(const View &view, int screenW, int sc
 
 					if (view.selectedItem == i){ //selected
 						if (view.selectedGroupPreset < howMany && view.selectedGroupPreset >= 0){
-							std::string presetName = presets[view.selectedGroupPreset];
-							if (presetName.length() > column2MaxLen){
-								presetName = presetName.substr(0, column2MaxLen);
-							}
-							drawString(presetName, x + valOffset, y);
+							drawFittedText(presets[view.selectedGroupPreset], valueX, y, valueTextWidth);
 						}
 					}else{ //not selected
 						if(howMany > 0 ){
-							drawString("(" + ofToString(howMany) + ")", x + valOffset, y);
+							drawFittedText("(" + ofToString(howMany) + ")", valueX, y, valueTextWidth);
 						}
 					}
 					}break;
@@ -423,7 +513,7 @@ void ofxRemoteUIBuiltInClient::drawOverlay(const View &view, int screenW, int sc
 			}
 			if(!linesInited){
 				uiLines.addVertex(ofVec3f(x, y + spacing * 0.33));
-				uiLines.addVertex(ofVec3f(x + realColW, y + spacing * 0.33));
+				uiLines.addVertex(ofVec3f(x + rowWidth, y + spacing * 0.33));
 			}
 			y += spacing;
 			if (y > screenH / uiScale - padding * 0.5 - bottomBarHeight){
@@ -495,12 +585,12 @@ void ofxRemoteUIBuiltInClient::drawNotifications(const View &view, ofxRemoteUISi
 }
 
 void ofxRemoteUIBuiltInClient::setColumnWidth(int w){
-	if(fabs(uiColumnWidth - w) >= 0.1) clearLayout();
-	uiColumnWidth = w;
+	requestedColumnWidth = w;
+	if(layoutScreenWidth > 0) updateColumnWidth(layoutScreenWidth);
 }
 
 void ofxRemoteUIBuiltInClient::adjustColumnWidth(int delta){
-	setColumnWidth(MAX(100, static_cast<int>(uiColumnWidth) + delta));
+	setColumnWidth(uiColumnWidth + delta);
 }
 
 void ofxRemoteUIBuiltInClient::setScale(float s, ofxRemoteUISimpleNotifications &onScreenNotifications){

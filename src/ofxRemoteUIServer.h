@@ -413,6 +413,7 @@ protected:
 	unsigned int hostImGuiFrameHook = 0;
 	unsigned int hostImGuiShutdownHook = 0;
 	bool showBuiltInImGui = false;
+	ImFont *builtInImGuiGroupFont = nullptr;
 	char builtInImGuiFilter[256] = {};
 	char builtInImGuiPresetName[256] = {};
 	std::unordered_map<std::string, std::string> builtInImGuiSelectedPresets;

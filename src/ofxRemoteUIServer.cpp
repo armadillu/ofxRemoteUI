@@ -1254,12 +1254,21 @@ void ofxRemoteUIServer::_appExited(ofEventArgs &e){
 bool ofxRemoteUIServer::_keyPressed(ofKeyEventArgs &e){
 	#ifdef RUI_HAS_BUILT_IN_IMGUI
 	if (!headlessMode && e.key == showInterfaceKey && e.hasModifier(OF_KEY_SHIFT)) {
-		showBuiltInImGui = !showBuiltInImGui;
-		showUI = showBuiltInImGui;
-		if (showBuiltInImGui) refreshPresetsCache();
-		return true;
+		if (!e.isRepeat) {
+			showBuiltInImGui = !showBuiltInImGui;
+			if (showBuiltInImGui) {
+				showUI = false;
+				refreshPresetsCache();
+			}
+		}
+		return false;
 	}
-	if (showBuiltInImGui) return false;
+	if (showBuiltInImGui) {
+		if ((e.key == '+' || e.key == '-') && ImGui::GetCurrentContext() && !ImGui::GetIO().WantTextInput) {
+			adjustBuiltInImGuiScale(e.key == '+' ? .1f : -.1f);
+		}
+		return false;
+	}
 	#endif
 
 	if (showUI){
@@ -1632,18 +1641,19 @@ void ofxRemoteUIServer::_update(ofEventArgs &e){
 
 void ofxRemoteUIServer::draw(int x, int y){
 	if (headlessMode) return;
-	bool showOverlay = showUI;
 	#ifdef RUI_HAS_BUILT_IN_IMGUI
-	if (showBuiltInImGui) {
+	// Preserve saved settings even if the ImGui panel is never opened this run.
+	if (ImGui::GetCurrentContext()) builtInImGuiScaleSetting();
+	// Submit an empty frame after hiding a detached palette so ImGui can destroy its viewport.
+	if (showBuiltInImGui || (builtInImGuiContext && builtInImGuiContext->Viewports.Size > 1)) {
 		drawBuiltInImGui();
-		showOverlay = showUI && !showBuiltInImGui;
 	}
 	#endif
 	if (!enabled) return;
 
 	std::lock_guard<std::recursive_mutex> lock(dataMutex);
 	builtInClient.draw({
-		showOverlay, showUIduringEdits, drawNotifications,
+		showUI, showUIduringEdits, drawNotifications,
 		selectedItem, selectedPreset, selectedGroupPreset, selectedColorComp,
 		computerIP, port,
 		#ifndef NO_RUI_WEB_INTERFACE

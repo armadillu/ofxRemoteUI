@@ -72,15 +72,22 @@ private:
 	void drawNotifications(const View &view, ofxRemoteUISimpleNotifications &notifications, int x, int y);
 	void drawString(const std::string &text, float x, float y);
 	void drawString(const std::string &text, const ofVec2f &pos);
+	void drawFittedText(const std::string &text, float x, float y, float width);
+	float measureTextRight(const std::string &text);
+	void updateColumnMetrics();
+	void updateColumnWidth(int screenWidth);
 	void flushText();
 	#ifdef USE_OFX_SLUG
-	void queueSlugText(const std::string &text, float x, float baseline);
+	void queueSlugText(const std::string &text, float x, float baseline, float maxWidth = -1.f);
 	#endif
 
 	ofVboMesh uiLines;
 	int layoutScreenWidth = -1;
 	int layoutScreenHeight = -1;
-	float uiColumnWidth = 320;
+	int requestedColumnWidth = 400;
+	int uiColumnWidth = 400;
+	int valueColumnWidth = 17 * 8 + 3; // Bitmap RGBA text, shadow and right padding.
+	float minimumLabelTextWidth = 7.f * 8.f;
 	float uiAlpha = 1.0f;
 	float uiScale = 1.0f;
 	float xOffset = 0.0f;

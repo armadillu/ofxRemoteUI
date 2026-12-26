@@ -1,6 +1,74 @@
 #include "imgui_internal.h"
+#include <sstream>
 
 namespace {
+
+constexpr char builtInImGuiSettingsType[] = "ofxRemoteUI";
+constexpr char builtInImGuiSettingsEntry[] = "BuiltInClient";
+
+void readBuiltInImGuiScale(float &value, const char *line) {
+	float scale;
+	if (std::sscanf(line, "Scale=%f", &scale) == 1 && std::isfinite(scale)) {
+		value = ofClamp(scale, .7f, 1.7f);
+	}
+}
+
+float &builtInImGuiScaleSetting() {
+	if (auto *handler = ImGui::FindSettingsHandler(builtInImGuiSettingsType)) {
+		return *static_cast<float *>(handler->UserData);
+	}
+
+	auto *context = ImGui::GetCurrentContext();
+	auto *scale = new float(1.f);
+	// The host may already have loaded its settings before setting up RemoteUI.
+	// Read just our entry from ImGui's retained copy to leave its layout alone.
+	if (!context->SettingsIniData.empty()) {
+		std::istringstream settings(context->SettingsIniData.c_str());
+		const std::string header = std::string("[") + builtInImGuiSettingsType + "][" + builtInImGuiSettingsEntry + "]";
+		bool inEntry = false;
+		for (std::string line; std::getline(settings, line);) {
+			if (!line.empty() && line.back() == '\r') line.pop_back();
+			if (!line.empty() && line.front() == '[') inEntry = line == header;
+			else if (inEntry) readBuiltInImGuiScale(*scale, line.c_str());
+		}
+	}
+
+	ImGuiSettingsHandler handler;
+	handler.TypeName = builtInImGuiSettingsType;
+	handler.TypeHash = ImHashStr(handler.TypeName);
+	handler.UserData = scale;
+	handler.ReadOpenFn = [](ImGuiContext *, ImGuiSettingsHandler *handler, const char *name) -> void * {
+		return std::strcmp(name, builtInImGuiSettingsEntry) == 0 ? handler->UserData : nullptr;
+	};
+	handler.ReadLineFn = [](ImGuiContext *, ImGuiSettingsHandler *, void *entry, const char *line) {
+		readBuiltInImGuiScale(*static_cast<float *>(entry), line);
+	};
+	handler.WriteAllFn = [](ImGuiContext *, ImGuiSettingsHandler *handler, ImGuiTextBuffer *out) {
+		out->appendf("[%s][%s]\nScale=%.3f\n\n", handler->TypeName, builtInImGuiSettingsEntry,
+			*static_cast<float *>(handler->UserData));
+	};
+	ImGui::AddSettingsHandler(&handler);
+
+	// Leave this handler in the host context after the panel detaches so ImGui
+	// can still write the scale when it saves its settings at shutdown.
+	ImGuiContextHook cleanup;
+	cleanup.Type = ImGuiContextHookType_Shutdown;
+	cleanup.UserData = scale;
+	cleanup.Callback = [](ImGuiContext *, ImGuiContextHook *hook) {
+		delete static_cast<float *>(hook->UserData);
+	};
+	ImGui::AddContextHook(context, &cleanup);
+	return *scale;
+}
+
+void adjustBuiltInImGuiScale(float delta) {
+	auto &scale = builtInImGuiScaleSetting();
+	const float updated = ofClamp(scale + delta, .7f, 1.7f);
+	if (updated == scale) return;
+	scale = updated;
+	ImGui::MarkIniSettingsDirty();
+}
+
 
 struct BuiltInImGuiGroup {
 	std::string name;
@@ -15,7 +83,109 @@ struct BuiltInImGuiGroup {
 	}
 };
 
-bool editBuiltInImGuiParam(RemoteUIParam &p) {
+ImFont *loadBuiltInImGuiGroupFont() {
+	const auto path = ofToDataPath("fonts/Rubik-Bold.ttf", true);
+	auto *fonts = ImGui::GetIO().Fonts;
+	if (fonts->Locked || !ofFile::doesFileExist(path, false)) return nullptr;
+	if (fonts->Fonts.empty()) fonts->AddFontDefaultVector();
+	return fonts->AddFontFromFileTTF(path.c_str(), 17.f);
+}
+
+const char *builtInImGuiParamType(RemoteUIParamType type) {
+	switch (type) {
+		case REMOTEUI_PARAM_FLOAT: return "Float";
+		case REMOTEUI_PARAM_INT: return "Int";
+		case REMOTEUI_PARAM_BOOL: return "Bool";
+		case REMOTEUI_PARAM_STRING: return "String";
+		case REMOTEUI_PARAM_ENUM: return "Enum";
+		case REMOTEUI_PARAM_COLOR: return "Color";
+		default: return "Unknown";
+	}
+}
+
+void drawBuiltInImGuiParamTooltip(const std::string &name, const RemoteUIParam &p) {
+	if (!ImGui::BeginTooltip()) return;
+	ImGui::Text("Param: \"%s\"", name.c_str());
+	ImGui::Text("Type: %s", builtInImGuiParamType(p.type));
+	if (p.type == REMOTEUI_PARAM_FLOAT && p.minFloat < p.maxFloat) {
+		ImGui::Text("Range: [%.6g .. %.6g]", p.minFloat, p.maxFloat);
+	} else if ((p.type == REMOTEUI_PARAM_INT || p.type == REMOTEUI_PARAM_ENUM) && p.minInt < p.maxInt) {
+		ImGui::Text("Range: [%d .. %d]", p.minInt, p.maxInt);
+	} else if (p.type == REMOTEUI_PARAM_COLOR) {
+		ImGui::Text("RGBA hex: #%02X%02X%02X%02X", unsigned(p.redVal), unsigned(p.greenVal), unsigned(p.blueVal), unsigned(p.alphaVal));
+	}
+	if (!p.description.empty()) {
+		ImGui::Separator();
+		ImGui::PushTextWrapPos(ImGui::GetFontSize() * 36.f);
+		ImGui::Text("Description: %s", p.description.c_str());
+		ImGui::PopTextWrapPos();
+	}
+	ImGui::EndTooltip();
+}
+
+bool drawBuiltInImGuiGroupTitle(const std::string &title, ImFont *boldFont, bool filtering) {
+	const std::string label = boldFont ? title + "###group-title" : "###group-title";
+	if (boldFont) ImGui::PushFont(boldFont, 0.f);
+	const bool expanded = filtering
+		? ImGui::TreeNodeEx(label.c_str(), ImGuiTreeNodeFlags_Framed | ImGuiTreeNodeFlags_Leaf |
+			ImGuiTreeNodeFlags_NoTreePushOnOpen | ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_Bullet)
+		: ImGui::CollapsingHeader(label.c_str(), ImGuiTreeNodeFlags_DefaultOpen);
+	if (boldFont) {
+		ImGui::PopFont();
+	} else if (ImGui::IsItemVisible()) {
+		// Use the current face with a slight overdraw if the app has no Rubik Bold asset.
+		const auto min = ImGui::GetItemRectMin();
+		const auto max = ImGui::GetItemRectMax();
+		const auto padding = ImGui::GetStyle().FramePadding;
+		const float size = ImGui::GetFontSize();
+		const ImVec2 text(min.x + size + 3.f * padding.x, min.y + (max.y - min.y - size) * .5f);
+		auto *draw = ImGui::GetWindowDrawList();
+		const auto color = ImGui::GetColorU32(ImGuiCol_Text);
+		draw->PushClipRect(min, max, true);
+		draw->AddText(text, color, title.c_str());
+		draw->AddText({text.x + std::max(.5f, size * .045f), text.y}, color, title.c_str());
+		draw->PopClipRect();
+	}
+	return expanded;
+}
+
+bool editBuiltInImGuiBool(RemoteUIParam &p, float controlWidth) {
+	const auto pos = ImGui::GetCursorScreenPos();
+	const auto &style = ImGui::GetStyle();
+	const float frameHeight = ImGui::GetFrameHeight();
+	ImGui::GetWindowDrawList()->AddRectFilled(pos, {pos.x + controlWidth, pos.y + frameHeight},
+		ImGui::GetColorU32(ImGuiCol_FrameBg), style.FrameRounding);
+
+	const float buttonWidth = std::min(controlWidth, std::max(2.f * frameHeight,
+		ImGui::CalcTextSize("OFF").x + 2.f * style.FramePadding.x));
+	const float buttonHeight = std::max(1.f, frameHeight - 4.f);
+	ImGui::Dummy({0.f, frameHeight});
+	ImGui::SameLine(0.f, 0.f);
+	ImGui::SetCursorScreenPos({pos.x + (controlWidth - buttonWidth) * .5f,
+		pos.y + (frameHeight - buttonHeight) * .5f});
+
+	const float r = p.a ? p.r / 255.f : .5f;
+	const float g = p.a ? p.g / 255.f : .5f;
+	const float b = p.a ? p.b / 255.f : .5f;
+	const float tint = p.boolVal ? .45f : .10f;
+	const float base = p.boolVal ? .16f : .18f;
+	const auto color = [&](float lift) {
+		return ImVec4(base + lift + tint * r, base + lift + tint * g, base + lift + tint * b, 1.f);
+	};
+	ImGui::PushStyleColor(ImGuiCol_Button, color(0.f));
+	ImGui::PushStyleColor(ImGuiCol_ButtonHovered, color(.08f));
+	ImGui::PushStyleColor(ImGuiCol_ButtonActive, color(.14f));
+	ImGui::PushStyleColor(ImGuiCol_Text, {1.f, 1.f, 1.f, 1.f});
+	ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.f);
+	ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {style.FramePadding.x, 0.f});
+	const bool changed = ImGui::Button(p.boolVal ? "ON###value" : "OFF###value", {buttonWidth, buttonHeight});
+	ImGui::PopStyleVar(2);
+	ImGui::PopStyleColor(4);
+	if (changed) p.boolVal = !p.boolVal;
+	return changed;
+}
+
+bool editBuiltInImGuiParam(RemoteUIParam &p, float controlWidth) {
 	switch (p.type) {
 		case REMOTEUI_PARAM_FLOAT:
 			if (p.minFloat < p.maxFloat && p.minFloat > -FLT_MAX / 2 && p.maxFloat < FLT_MAX / 2) {
@@ -32,7 +202,7 @@ bool editBuiltInImGuiParam(RemoteUIParam &p) {
 			if (p.minInt < p.maxInt) p.intVal = ofClamp(p.intVal, p.minInt, p.maxInt);
 			return true;
 		case REMOTEUI_PARAM_BOOL:
-			return ImGui::Checkbox("##value", &p.boolVal);
+			return editBuiltInImGuiBool(p, controlWidth);
 		case REMOTEUI_PARAM_ENUM: {
 			const auto index = static_cast<long long>(p.intVal) - p.minInt;
 			const char *preview = index >= 0 && index < static_cast<long long>(p.enumList.size())
@@ -83,11 +253,11 @@ bool drawBuiltInImGuiParam(const std::string &name, RemoteUIParam &p) {
 	ImGui::PushID(name.c_str());
 	const auto pos = ImGui::GetCursorScreenPos();
 	const float width = ImGui::GetContentRegionAvail().x;
-	const float controlWidth = std::max(1.f, width * .60f);
 	const float gap = ImGui::GetStyle().ItemSpacing.x;
+	const float controlWidth = std::max(1.f, (width - gap) * .5f);
 	if (p.a) {
 		ImGui::GetWindowDrawList()->AddRectFilled(pos, {pos.x + width, pos.y + ImGui::GetFrameHeight()},
-			ImGui::GetColorU32(ImVec4(p.r / 255.f, p.g / 255.f, p.b / 255.f, p.a / 255.f)), 5.f);
+			ImGui::GetColorU32(ImVec4(p.r / 255.f, p.g / 255.f, p.b / 255.f, p.a / 255.f)), ImGui::GetStyle().FrameRounding);
 	}
 	const float frame = ImGui::GetStyleColorVec4(ImGuiCol_Text).x < .5f ? 1.f : .08f;
 	ImGui::PushStyleColor(ImGuiCol_FrameBg, {frame, frame, frame, .25f});
@@ -100,18 +270,19 @@ bool drawBuiltInImGuiParam(const std::string &name, RemoteUIParam &p) {
 		ImGui::PushStyleColor(ImGuiCol_SliderGrabActive, {.35f + .42f * r, .35f + .42f * g, .35f + .42f * b, 1.f});
 	}
 	ImGui::SetNextItemWidth(controlWidth);
-	const bool changed = editBuiltInImGuiParam(p);
+	const bool changed = editBuiltInImGuiParam(p, controlWidth);
 	ImGui::PopStyleColor(tinted ? 5 : 3);
 
 	ImGui::SameLine();
-	ImGui::SetCursorScreenPos({pos.x + controlWidth + gap, pos.y});
-	ImGui::AlignTextToFramePadding();
-	ImGui::PushClipRect({pos.x + controlWidth + gap, pos.y}, {pos.x + width, pos.y + ImGui::GetFrameHeight()}, true);
-	ImGui::TextUnformatted(name.c_str());
-	ImGui::PopClipRect();
-	if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip)) {
-		ImGui::SetTooltip("%s", p.description.empty() ? name.c_str() : p.description.c_str());
-	}
+	const ImVec2 labelPos(pos.x + controlWidth + gap, pos.y);
+	const float rowHeight = ImGui::GetFrameHeight();
+	ImGui::SetCursorScreenPos(labelPos);
+	ImGui::Dummy({controlWidth, rowHeight});
+	auto *draw = ImGui::GetWindowDrawList();
+	draw->PushClipRect(labelPos, {pos.x + width, pos.y + rowHeight}, true);
+	draw->AddText({labelPos.x, pos.y + ImGui::GetStyle().FramePadding.y}, ImGui::GetColorU32(ImGuiCol_Text), name.c_str());
+	draw->PopClipRect();
+	if (ImGui::IsItemHovered()) drawBuiltInImGuiParamTooltip(name, p);
 	ImGui::PopID();
 	return changed;
 }
@@ -123,23 +294,37 @@ void ofxRemoteUIServer::detachBuiltInImGui() {
 	ImGui::RemoveContextHook(hostImGuiContext, hostImGuiFrameHook);
 	ImGui::RemoveContextHook(hostImGuiContext, hostImGuiShutdownHook);
 	hostImGuiContext = nullptr;
+	builtInImGuiGroupFont = nullptr;
 }
 
 void ofxRemoteUIServer::finishBuiltInImGui() {
 	detachBuiltInImGui();
 	builtInImGui.shutdown();
 	builtInImGuiContext = nullptr;
+	builtInImGuiGroupFont = nullptr;
 }
 
 void ofxRemoteUIServer::drawBuiltInImGui() {
 	auto *context = ImGui::GetCurrentContext();
 	if (context && context != builtInImGuiContext) {
+		auto &io = ImGui::GetIO();
+		const auto viewportBackends = ImGuiBackendFlags_PlatformHasViewports | ImGuiBackendFlags_RendererHasViewports;
+		if (!(io.ConfigFlags & ImGuiConfigFlags_ViewportsEnable) &&
+			(io.BackendFlags & viewportBackends) == viewportBackends && context->FrameCount != 1) {
+			// The host may have already rendered this frame with viewports disabled.
+			if (!context->WithinFrameScope && context->FrameCount > 0 && context->FrameCountPlatformEnded < context->FrameCount) {
+				ImGui::UpdatePlatformWindows();
+			}
+			io.ConfigFlags |= ImGuiConfigFlags_ViewportsEnable;
+		}
 		if (hostImGuiContext == context) return;
 
 		// The app's draw callback normally finishes its frame before RemoteUI's draw callback.
 		// Add the window before the host ends subsequent frames, using its input and renderer.
 		detachBuiltInImGui();
 		hostImGuiContext = context;
+		builtInImGuiGroupFont = loadBuiltInImGuiGroupFont();
+
 		ImGuiContextHook hook;
 		hook.UserData = this;
 		hook.Type = ImGuiContextHookType_EndFramePre;
@@ -151,7 +336,9 @@ void ofxRemoteUIServer::drawBuiltInImGui() {
 
 		hook.Type = ImGuiContextHookType_Shutdown;
 		hook.Callback = [](ImGuiContext *, ImGuiContextHook *hook) {
-			static_cast<ofxRemoteUIServer *>(hook->UserData)->hostImGuiContext = nullptr;
+			auto &server = *static_cast<ofxRemoteUIServer *>(hook->UserData);
+			server.hostImGuiContext = nullptr;
+			server.builtInImGuiGroupFont = nullptr;
 		};
 		hostImGuiShutdownHook = ImGui::AddContextHook(context, &hook);
 		return;
@@ -160,23 +347,27 @@ void ofxRemoteUIServer::drawBuiltInImGui() {
 	if (!builtInImGuiContext) {
 		ofxDearImGui::Settings settings;
 		settings.docking = false;
+		settings.viewports = true;
 		settings.iniPath = "ofxRemoteUI-imgui.ini";
 		if (!builtInImGui.setup(settings)) {
 			showBuiltInImGui = false;
+			showUI = true;
 			builtInClient.setAlpha(1.f);
 			builtInClient.clearLayout();
 			return;
 		}
 		builtInImGuiContext = ImGui::GetCurrentContext();
+		builtInImGuiScaleSetting();
 		if (ofFile::doesFileExist("fonts/Rubik-Regular.ttf")) {
 			builtInImGui.loadFont("fonts/Rubik-Regular.ttf", 17.f, true);
 		}
+		builtInImGuiGroupFont = loadBuiltInImGuiGroupFont();
 		ImGui::StyleColorsDark();
 		ImGui::GetStyle().FontScaleMain = .8f;
 	}
 
 	if (!builtInImGui.begin()) return;
-	drawBuiltInImGuiWindow();
+	if (showBuiltInImGui) drawBuiltInImGuiWindow();
 	builtInImGui.end();
 }
 
@@ -186,17 +377,27 @@ void ofxRemoteUIServer::drawBuiltInImGuiWindow() {
 	std::string presetGroup;
 	bool savePreset = false;
 
+	const float scale = builtInImGuiScaleSetting();
 	ImGui::SetNextWindowSize({660.f, 640.f}, ImGuiCond_FirstUseEver);
-	ImGui::SetNextWindowSizeConstraints({320.f, 200.f}, {FLT_MAX, FLT_MAX});
-	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {10.f, 10.f});
-	ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {10.f, 3.f});
-	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {4.f, 4.f});
-	ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 5.f);
-	ImGui::PushStyleVar(ImGuiStyleVar_GrabRounding, 4.f);
+	ImGui::SetNextWindowSizeConstraints({320.f * scale, 200.f * scale}, {FLT_MAX, FLT_MAX});
+	ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * scale);
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {10.f * scale, 10.f * scale});
+	ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {10.f * scale, 3.f * scale});
+	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {4.f * scale, 4.f * scale});
+	ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 5.f * scale);
+	ImGui::PushStyleVar(ImGuiStyleVar_GrabRounding, 4.f * scale);
 
 	if (ImGui::Begin("ofxRemoteUI Parameters", &showBuiltInImGui)) {
+		// A secondary native viewport receives its keys through ImGui, outside the OF key event chain.
+		if (ImGui::GetWindowViewport() != ImGui::GetMainViewport() &&
+			ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::GetIO().WantTextInput) {
+			const bool larger = ImGui::IsKeyPressed(ImGuiKey_KeypadAdd) ||
+				(ImGui::GetIO().KeyShift && ImGui::IsKeyPressed(ImGuiKey_Equal));
+			const bool smaller = ImGui::IsKeyPressed(ImGuiKey_KeypadSubtract) ||
+				(!ImGui::GetIO().KeyShift && ImGui::IsKeyPressed(ImGuiKey_Minus));
+			if (larger != smaller) adjustBuiltInImGuiScale(larger ? .1f : -.1f);
+		}
 		std::lock_guard<std::recursive_mutex> lock(dataMutex);
-		syncAllPointersToParams();
 
 		auto drawPresets = [&](const std::string &group, const std::vector<std::string> &presets) {
 			auto &selected = builtInImGuiSelectedPresets[group];
@@ -316,6 +517,13 @@ void ofxRemoteUIServer::drawBuiltInImGuiWindow() {
 				}
 				rowsInColumn += rows;
 
+				const auto groupMin = ImGui::GetCursorScreenPos();
+				const float groupWidth = ImGui::GetContentRegionAvail().x;
+				auto *draw = ImGui::GetWindowDrawList();
+				ImDrawListSplitter groupLayers;
+				groupLayers.Split(draw, 2);
+				groupLayers.SetCurrentChannel(draw, 1);
+
 				ImGui::PushID(group.name.c_str());
 				bool expanded = true;
 				if (group.isNamed() && ImGui::BeginTable("group-header", 2, ImGuiTableFlags_SizingStretchProp)) {
@@ -329,9 +537,7 @@ void ofxRemoteUIServer::drawBuiltInImGuiWindow() {
 						ImGui::PushStyleColor(ImGuiCol_HeaderHovered, {p.r / 300.f, p.g / 300.f, p.b / 300.f, p.a / 255.f});
 						ImGui::PushStyleColor(ImGuiCol_HeaderActive, {p.r / 255.f, p.g / 255.f, p.b / 255.f, p.a / 255.f});
 					}
-					if (filter.empty()) expanded = ImGui::CollapsingHeader(title.c_str(), ImGuiTreeNodeFlags_DefaultOpen);
-					else ImGui::TreeNodeEx(title.c_str(), ImGuiTreeNodeFlags_Framed | ImGuiTreeNodeFlags_Leaf |
-						ImGuiTreeNodeFlags_NoTreePushOnOpen | ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_Bullet);
+					expanded = drawBuiltInImGuiGroupTitle(title, builtInImGuiGroupFont, !filter.empty());
 					if (group.header && group.header->a) ImGui::PopStyleColor(3);
 
 					ImGui::TableNextColumn();
@@ -343,18 +549,32 @@ void ofxRemoteUIServer::drawBuiltInImGuiWindow() {
 
 				if (expanded) {
 					for (const auto *name : group.params) {
-						auto &p = params.at(*name);
-						if (!drawBuiltInImGuiParam(*name, p)) continue;
+						auto &stored = params.at(*name);
+						auto live = stored;
+						readParamValue(live);
+						if (!drawBuiltInImGuiParam(*name, live)) continue;
+
+						stored = std::move(live);
 						syncPointerToParam(*name);
 						RemoteUIServerCallBackArg event;
 						event.action = CLIENT_UPDATED_PARAM;
 						event.host = "localhost";
 						event.paramName = *name;
-						event.param = p;
+						event.param = stored;
 						updates.push_back(std::move(event));
 					}
 				}
 				ImGui::PopID();
+
+				groupLayers.SetCurrentChannel(draw, 0);
+				const float groupBottom = ImGui::GetCursorScreenPos().y - ImGui::GetStyle().ItemSpacing.y;
+				const auto *tint = group.header;
+				if (!tint && !group.params.empty()) tint = &params.at(*group.params.front());
+				const ImU32 fill = tint && tint->a
+					? ImGui::GetColorU32(ImVec4(tint->r / 255.f, tint->g / 255.f, tint->b / 255.f, .18f))
+					: ImGui::GetColorU32(ImGuiCol_ChildBg);
+				draw->AddRectFilled(groupMin, {groupMin.x + groupWidth, groupBottom}, fill, 5.f * scale);
+				groupLayers.Merge(draw);
 				ImGui::Spacing();
 			}
 			if (columnCount > 1) ImGui::Columns(1);
@@ -364,8 +584,7 @@ void ofxRemoteUIServer::drawBuiltInImGuiWindow() {
 	}
 	ImGui::End();
 	ImGui::PopStyleVar(5);
-
-	if (!showBuiltInImGui) showUI = false;
+	ImGui::PopFont();
 
 	if (!preset.empty()) {
 		const bool global = presetGroup.empty();
