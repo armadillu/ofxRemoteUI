@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstring>
 #include <ctime>
+#include <mutex>
 #include <type_traits>
 
 using namespace ofAppImGuiHelpers;
@@ -157,7 +158,6 @@ size_t ofApp::drawParameterPanel() {
 	const bool windowVisible = ImGui::Begin("Parameters", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking);
 	ImGui::PopStyleVar();
 	if (!windowVisible) { ImGui::End(); return 0; }
-	auto names = client.isReadyToSend() ? client.getAllParamNamesList() : std::vector<std::string>{};
 	// Presets and parameter filtering occupy the top bar.
 	const float topScale = parameterFontScale(rowHeight);
 	ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * topScale);
@@ -211,24 +211,29 @@ size_t ofApp::drawParameterPanel() {
 	ImGui::PopFont();
 	if (highlightChangesSinceLoad && !changedSinceLoad.empty())
 		changedHighlightPulse = .5f + .5f * std::sin(ofGetElapsedTimef() * 2.f * 3.14159265f);
-	const auto &collapsedGroups = collapsedGroupsByServer[bindingServer()];
+	const auto server = bindingServer();
+	auto &collapsedGroups = collapsedGroupsByServer[server];
+	const auto serverTimelines = floatTimelines.find(server);
 	const float groupAnimationNow = ofGetElapsedTimef();
 	for (auto it = groupToggleTimes.begin(); it != groupToggleTimes.end();) {
 		if (groupAnimationNow - it->second >= groupAnimationDuration) it = groupToggleTimes.erase(it);
 		else ++it;
 	}
+	// Keep parameter references valid through the list draw. Widgets edit local
+	// values and send a copy only when they change.
+	std::unique_lock parameterLock(client.getDataMutex());
+	const auto names = client.isReadyToSend() ? client.getAllParamNamesList() : std::vector<std::string>{};
 	parameterSearch.setQuery(filterBuffer, names.size());
 	const bool filtering = !parameterSearch.empty();
-	// Widgets edit these frame-local copies before sending changes to the client.
-	std::vector<RemoteUIParam> parameters;
+	std::vector<const RemoteUIParam *> parameters;
 	parameters.reserve(names.size());
-	for (const auto &name : names) parameters.push_back(client.getParamForName(name));
+	for (const auto &name : names) parameters.push_back(&client.getParamRefForName(name));
 
 	std::unordered_set<std::string> matchingGroups, matchingHeaders;
 	std::vector<bool> matchingRows(filtering ? names.size() : 0);
 	if (filtering) {
 		for (size_t i = 0; i < names.size(); ++i) {
-			const auto &p = parameters[i];
+			const auto &p = *parameters[i];
 			if (p.type == REMOTEUI_PARAM_SPACER && parameterSearch.matches(p.stringVal)) {
 				matchingHeaders.insert(p.group);
 			} else if (p.type != REMOTEUI_PARAM_SPACER &&
@@ -242,7 +247,7 @@ size_t ofApp::drawParameterPanel() {
 	std::vector<size_t> visible;
 	visible.reserve(names.size());
 	for (size_t i = 0; i < names.size(); ++i) {
-		const auto &p = parameters[i];
+		const auto &p = *parameters[i];
 		if (p.type != REMOTEUI_PARAM_SPACER) ++paramCount;
 		if (p.type == REMOTEUI_PARAM_SPACER) {
 			if (!filtering || matchingHeaders.count(p.group) || matchingGroups.count(p.group)) visible.push_back(i);
@@ -335,7 +340,7 @@ size_t ofApp::drawParameterPanel() {
 		ImGui::PushStyleVarY(ImGuiStyleVar_ItemSpacing, 2.0f);
 		std::vector<size_t> blockStarts;
 		for (size_t row = 0; row < visible.size(); ++row) {
-			if (row == 0 || parameters[visible[row]].type == REMOTEUI_PARAM_SPACER) blockStarts.push_back(row);
+			if (row == 0 || parameters[visible[row]]->type == REMOTEUI_PARAM_SPACER) blockStarts.push_back(row);
 		}
 		const size_t blockCount = blockStarts.size();
 		blockStarts.push_back(visible.size());
@@ -379,12 +384,12 @@ size_t ofApp::drawParameterPanel() {
 			const size_t blockStart = blockStarts[i];
 			const size_t blockSize = blockStarts[i + 1] - blockStart;
 			const size_t firstIndex = visible[blockStart];
-			const auto &firstParam = parameters[firstIndex];
+			const auto &firstParam = *parameters[firstIndex];
 			const bool hasHeader = firstParam.type == REMOTEUI_PARAM_SPACER;
 			if (hasHeader) {
 				ImGui::PushID(0);
 				ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.f, 1.f, 1.f, 1.f));
-				drawGroupHeader(names[firstIndex], firstParam);
+				drawGroupHeader(names[firstIndex], firstParam, collapsedGroups);
 				ImGui::PopStyleColor();
 				ImGui::PopID();
 			}
@@ -430,7 +435,14 @@ size_t ofApp::drawParameterPanel() {
 						ImGui::PushID(static_cast<int>(row));
 						if (continuousRefresh) ImGui::BeginDisabled();
 						if (animating) ImGui::PushItemFlag(ImGuiItemFlags_Disabled, true);
-						drawParameter(names[index], parameters[index]);
+						const auto &name = names[index];
+						const auto &param = *parameters[index];
+						const FloatTimeline *timeline = nullptr;
+						if (param.type == REMOTEUI_PARAM_FLOAT && serverTimelines != floatTimelines.end()) {
+							const auto curve = serverTimelines->second.find(name);
+							if (curve != serverTimelines->second.end()) timeline = &curve->second;
+						}
+						drawParameter(name, param, timeline);
 						if (animating) ImGui::PopItemFlag();
 						if (continuousRefresh) ImGui::EndDisabled();
 						ImGui::PopID();
@@ -464,6 +476,7 @@ size_t ofApp::drawParameterPanel() {
 	}
 	ImGui::EndChild();
 	ImGui::PopStyleColor();
+	parameterLock.unlock();
 	if (bindingPopupRequested) {
 		const ImGuiViewport *viewport = ImGui::GetMainViewport();
 		ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x + viewport->WorkSize.x * .5f,
@@ -656,7 +669,8 @@ void ofApp::drawSlots(float cellSize, float gap, size_t paramCount) {
 	ImGui::PopID();
 }
 
-void ofApp::drawGroupHeader(const std::string &name, const RemoteUIParam &param) {
+void ofApp::drawGroupHeader(const std::string &name, const RemoteUIParam &param,
+	std::unordered_set<std::string> &collapsedGroups) {
 	ImGui::PushID(name.c_str());
 	ImGui::PushFont(gui.getGroupHeaderFont(), ImGui::GetStyle().FontSizeBase * parameterFontScale(rowHeight));
 	const auto &style = ImGui::GetStyle();
@@ -667,7 +681,6 @@ void ofApp::drawGroupHeader(const std::string &name, const RemoteUIParam &param)
 	const std::string &group = param.group;
 	const float controlsWidth = std::min(185.f, std::max(100.f, width * .52f));
 	const float titleWidth = std::max(1.f, width - controlsWidth - ImGui::GetStyle().ItemSpacing.x);
-	auto &collapsedGroups = collapsedGroupsByServer[bindingServer()];
 	ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.f, 0.f, 0.f, 0.f));
 	ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(1.f, 1.f, 1.f, .16f));
 	ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(1.f, 1.f, 1.f, .24f));
@@ -763,11 +776,12 @@ void ofApp::drawGroupHeader(const std::string &name, const RemoteUIParam &param)
 	ImGui::PopID();
 }
 
-void ofApp::drawParameter(const std::string &name, RemoteUIParam &p) {
+void ofApp::drawParameter(const std::string &name, const RemoteUIParam &p, const FloatTimeline *timeline) {
 	auto & style = ImGui::GetStyle();
 	ImGui::PushID(name.c_str());
 	ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * parameterFontScale(rowHeight));
-	bool edited = false;
+	std::optional<RemoteUIParam> edited;
+	bool timelinePlaying = timeline && isTimelinePlaying(name);
 	const float contentWidth = std::max(1.f, ImGui::GetContentRegionAvail().x - 6.f);
 	const float controlLabelGap = std::min(contentWidth - 1.f, style.ItemSpacing.x + 4.f * parameterFontScale(rowHeight));
 	const float splitWidth = contentWidth - controlLabelGap;
@@ -867,11 +881,12 @@ void ofApp::drawParameter(const std::string &name, RemoteUIParam &p) {
 			ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(base + .08f + tint * r, base + .08f + tint * g, base + .08f + tint * b, 1.f));
 			ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(base + .14f + tint * r, base + .14f + tint * g, base + .14f + tint * b, 1.f));
 			ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.f);
-			if (ImGui::Button("###value", ImVec2(buttonWidth, buttonHeight))) { p.boolVal = !p.boolVal; edited = true; }
+			const bool pressed = ImGui::Button("###value", ImVec2(buttonWidth, buttonHeight));
+			if (pressed) edited.emplace(p).boolVal = !p.boolVal;
 			ImGui::PopStyleColor(3);
 			ImGui::PopStyleVar();
 			if (ImGui::IsItemVisible()) {
-				const char *label = p.boolVal ? "ON" : "OFF";
+				const char *label = p.boolVal != pressed ? "ON" : "OFF";
 				ImFont *font = ImGui::GetFont();
 				const float labelSize = std::min(ImGui::GetFontSize(), buttonHeight);
 				const float textWidth = font->CalcTextSizeA(labelSize, FLT_MAX, 0.f, label).x;
@@ -885,18 +900,21 @@ void ofApp::drawParameter(const std::string &name, RemoteUIParam &p) {
 		}
 		case REMOTEUI_PARAM_FLOAT: {
 			float value = p.floatVal;
-			const bool automated = isTimelinePlaying(name);
-			ImGui::BeginDisabled(automated);
-			if (p.minFloat < p.maxFloat) edited = drawNumericSlider(value, p.minFloat, p.maxFloat, [&] { return ImGui::SliderFloat("##value", &value, p.minFloat, p.maxFloat, "%.4g"); });
-			else edited = ImGui::DragFloat("##value", &value, 0.01f, 0, 0, "%.4g");
+			ImGui::BeginDisabled(timelinePlaying);
+			const bool changed = p.minFloat < p.maxFloat
+				? drawNumericSlider(value, p.minFloat, p.maxFloat, [&] { return ImGui::SliderFloat("##value", &value, p.minFloat, p.maxFloat, "%.4g"); })
+				: ImGui::DragFloat("##value", &value, 0.01f, 0, 0, "%.4g");
 			ImGui::EndDisabled();
-			p.floatVal = value; break;
+			if (changed) edited.emplace(p).floatVal = value;
+			break;
 		}
 		case REMOTEUI_PARAM_INT: {
 			int value = p.intVal;
-			if (p.minInt < p.maxInt) edited = drawNumericSlider(value, p.minInt, p.maxInt, [&] { return ImGui::SliderInt("##value", &value, p.minInt, p.maxInt); });
-			else edited = ImGui::InputInt("##value", &value);
-			p.intVal = value; break;
+			const bool changed = p.minInt < p.maxInt
+				? drawNumericSlider(value, p.minInt, p.maxInt, [&] { return ImGui::SliderInt("##value", &value, p.minInt, p.maxInt); })
+				: ImGui::InputInt("##value", &value);
+			if (changed) edited.emplace(p).intVal = value;
+			break;
 		}
 		case REMOTEUI_PARAM_ENUM: {
 			int index = p.intVal - p.minInt;
@@ -913,7 +931,7 @@ void ofApp::drawParameter(const std::string &name, RemoteUIParam &p) {
 			if (drawControlAtHeight(comboHeight, comboY, [&] { return ImGui::BeginCombo("##value", preview); })) {
 				for (int i = 0; i < (int)p.enumList.size(); ++i) {
 					ImGui::PushID(i);
-					if (ImGui::Selectable(p.enumList[i].c_str(), i == index)) { p.intVal = p.minInt + i; edited = true; }
+					if (ImGui::Selectable(p.enumList[i].c_str(), i == index)) edited.emplace(p).intVal = p.minInt + i;
 					ImGui::PopID();
 				}
 				ImGui::EndCombo();
@@ -928,10 +946,7 @@ void ofApp::drawParameter(const std::string &name, RemoteUIParam &p) {
 			ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, std::max(1.f, style.FrameBorderSize));
 			ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(p.r / 755.f, p.g / 755.f, p.b / 755.f, .5f));
 			ImGui::PushItemFlag(ImGuiItemFlags_LiveEditOnInputText, false);
-			if (ImGui::InputText("##value", value, sizeof(value))) {
-				p.stringVal = value;
-				edited = true;
-			}
+			if (ImGui::InputText("##value", value, sizeof(value))) edited.emplace(p).stringVal = value;
 			ImGui::PopItemFlag();
 			ImGui::PopStyleColor();
 			ImGui::PopStyleVar();
@@ -946,10 +961,11 @@ void ofApp::drawParameter(const std::string &name, RemoteUIParam &p) {
 			const float leftInset = std::min(inset, std::max(0.f, controlWidth - 1.f));
 			ImGui::SetCursorPosX(ImGui::GetCursorPosX() + leftInset);
 			if (drawControlAtHeight(colorHeight, rowPos.y + inset, [&] { return drawColorEditor(color, controlWidth - leftInset, colorParamsUseHsv); })) {
-				p.redVal = (unsigned char)(ofClamp(color[0], 0.f, 1.f) * 255.f + .5f);
-				p.greenVal = (unsigned char)(ofClamp(color[1], 0.f, 1.f) * 255.f + .5f);
-				p.blueVal = (unsigned char)(ofClamp(color[2], 0.f, 1.f) * 255.f + .5f);
-				p.alphaVal = (unsigned char)(ofClamp(color[3], 0.f, 1.f) * 255.f + .5f); edited = true;
+				auto &changed = edited.emplace(p);
+				changed.redVal = (unsigned char)(ofClamp(color[0], 0.f, 1.f) * 255.f + .5f);
+				changed.greenVal = (unsigned char)(ofClamp(color[1], 0.f, 1.f) * 255.f + .5f);
+				changed.blueVal = (unsigned char)(ofClamp(color[2], 0.f, 1.f) * 255.f + .5f);
+				changed.alphaVal = (unsigned char)(ofClamp(color[3], 0.f, 1.f) * 255.f + .5f);
 			}
 			// Lay out the color controls on their own line before reserving the full row.
 			ImGui::SetCursorScreenPos(rowPos);
@@ -994,8 +1010,6 @@ void ofApp::drawParameter(const std::string &name, RemoteUIParam &p) {
 	const float textRight = std::max(textLeft, labelPos.x + clippedLabelWidth - labelPadding);
 	const bool missingFromPreset = missingPresetParams.count(name) != 0;
 	const float warningSize = ImGui::GetFontSize();
-	const auto *timeline = p.type == REMOTEUI_PARAM_FLOAT ? findFloatTimeline(name) : nullptr;
-	bool timelinePlaying = timeline && isTimelinePlaying(name);
 	const float warningSpace = missingFromPreset ? warningSize + labelPadding : 0.f;
 	const float previewWidth = std::min(warningSize * 3.8f, (textRight - textLeft - warningSpace) * .62f);
 	const bool showPreview = timeline && previewWidth >= lineHeight * 1.45f;
@@ -1088,10 +1102,11 @@ void ofApp::drawParameter(const std::string &name, RemoteUIParam &p) {
 		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.f, 8.f));
 		ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.f, 0.f, 0.f, 1.f));
 		if (ImGui::BeginPopup("parameter-context")) {
+			const RemoteUIParam popupValue = edited ? *edited : p;
 			if (ImGui::MenuItem("Copy parameter name"))
 				ImGui::SetClipboardText(name.c_str());
 
-			if (p.type == REMOTEUI_PARAM_FLOAT) {
+			if (popupValue.type == REMOTEUI_PARAM_FLOAT) {
 				if (ImGui::MenuItem("Edit Timeline", nullptr, false, receivedFullSync && client.isReadyToSend()))
 					openFloatTimeline(name);
 				if (timeline && !showPreview && ImGui::MenuItem(timelinePlaying ? "Pause Timeline" : "Play Timeline",
@@ -1100,19 +1115,19 @@ void ofApp::drawParameter(const std::string &name, RemoteUIParam &p) {
 					else startTimeline(name, timelinePosition(name, *timeline));
 				}
 				if (timeline && ImGui::BeginMenu("Parameter Details")) {
-					drawParameterDetails(name, p, false);
+					drawParameterDetails(name, popupValue, false);
 					ImGui::EndMenu();
 				}
 			}
 
-			drawParameterHistoryItem(name, p, false);
-			drawParameterHistoryItem(name, p, true);
+			drawParameterHistoryItem(name, popupValue, false);
+			drawParameterHistoryItem(name, popupValue, true);
 
 			const auto baseline = changeBaseline.find(name);
-			const bool changed = baseline != changeBaseline.end() && p.type == baseline->second.type && !sameParameterValue(p, baseline->second);
+			const bool changed = baseline != changeBaseline.end() && popupValue.type == baseline->second.type && !sameParameterValue(popupValue, baseline->second);
 
 			if (ImGui::MenuItem("Restore parameter value", nullptr, false, client.isReadyToSend() && changed)) {
-				RemoteUIParam restored = p;
+				RemoteUIParam restored = popupValue;
 				if (copyParameterValue(restored, baseline->second)) {
 					sendEditedParam(name, restored);
 					appendLog("Restored baseline value for \"" + name + "\"");
@@ -1127,21 +1142,21 @@ void ofApp::drawParameter(const std::string &name, RemoteUIParam &p) {
 			if (ImGui::MenuItem("Watch parameter on Server", nullptr, watched, client.isReadyToSend()))
 				client.setParamWatched(name, !watched);
 
-			if (p.type == REMOTEUI_PARAM_COLOR && ImGui::MenuItem("Copy as RGBA uint8")) {
-				const std::string rgba = std::to_string(p.redVal) + ", " + std::to_string(p.greenVal) + "," +
-					std::to_string(p.blueVal) + "" + std::to_string(p.alphaVal);
+			if (popupValue.type == REMOTEUI_PARAM_COLOR && ImGui::MenuItem("Copy as RGBA uint8")) {
+				const std::string rgba = std::to_string(popupValue.redVal) + ", " + std::to_string(popupValue.greenVal) + "," +
+					std::to_string(popupValue.blueVal) + "" + std::to_string(popupValue.alphaVal);
 				ImGui::SetClipboardText(rgba.c_str());
 			}
 
-			if (p.type == REMOTEUI_PARAM_COLOR && ImGui::MenuItem("Copy as RGBA hex")) {
+			if (popupValue.type == REMOTEUI_PARAM_COLOR && ImGui::MenuItem("Copy as RGBA hex")) {
 				char hex[10];
-				std::snprintf(hex, sizeof(hex), "#%02X%02X%02X%02X", p.redVal, p.greenVal, p.blueVal, p.alphaVal);
+				std::snprintf(hex, sizeof(hex), "#%02X%02X%02X%02X", popupValue.redVal, popupValue.greenVal, popupValue.blueVal, popupValue.alphaVal);
 				ImGui::SetClipboardText(hex);
 			}
 
-			if (p.type == REMOTEUI_PARAM_COLOR && ImGui::MenuItem("Copy as RGBA float")) {
-				const std::string rgba = std::to_string(p.redVal/255.0f) + "," + std::to_string(p.greenVal/255.0f) + "," +
-					std::to_string(p.blueVal/255.0f) + ", " + std::to_string(p.alphaVal/255.0f);
+			if (popupValue.type == REMOTEUI_PARAM_COLOR && ImGui::MenuItem("Copy as RGBA float")) {
+				const std::string rgba = std::to_string(popupValue.redVal/255.0f) + "," + std::to_string(popupValue.greenVal/255.0f) + "," +
+					std::to_string(popupValue.blueVal/255.0f) + ", " + std::to_string(popupValue.alphaVal/255.0f);
 				ImGui::SetClipboardText(rgba.c_str());
 			}
 
@@ -1153,12 +1168,12 @@ void ofApp::drawParameter(const std::string &name, RemoteUIParam &p) {
 	if (labelHovered && !ImGui::IsPopupOpen("parameter-context")) {
 		ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
 		if (ImGui::BeginTooltip()) {
-			drawParameterDetails(name, p, canBind);
+			drawParameterDetails(name, edited ? *edited : p, canBind);
 			ImGui::EndTooltip();
 		}
 	}
 
-	if (edited) sendEditedParam(name, p);
+	if (edited) sendEditedParam(name, *edited);
 	ImGui::PopID();
 }
 

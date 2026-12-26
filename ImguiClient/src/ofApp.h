@@ -111,8 +111,8 @@ private:
 	void updateChangedParameter(const std::string &name);
 	std::string bindingServer() const;
 	void updateLocalHostAddress();
-	void drawParameter(const std::string &name, RemoteUIParam &p);
-	void drawGroupHeader(const std::string &name, const RemoteUIParam &param);
+	void drawParameter(const std::string &name, const RemoteUIParam &p, const FloatTimeline *timeline);
+	void drawGroupHeader(const std::string &name, const RemoteUIParam &param, std::unordered_set<std::string> &collapsedGroups);
 	void connectTo(const std::string &host, int port);
 	void disconnectFromServer();
 	void clearConnectionView();

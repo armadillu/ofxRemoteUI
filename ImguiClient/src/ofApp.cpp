@@ -314,26 +314,34 @@ ofApp::ViewRenderMode ofApp::prepareViewRender() {
 	int width = 0, height = 0;
 	if (window) glfwGetFramebufferSize(window, &width, &height);
 	if (width <= 0 || height <= 0) return ViewRenderMode::Skip;
-	if (!cachedView.isAllocated() || cachedView.getWidth() != width || cachedView.getHeight() != height) {
-		cachedView.allocate(width, height, GL_RGBA);
-		viewDirty = true;
-	}
 	const auto now = std::chrono::steady_clock::now();
-	// Detached platform windows must continue to receive their own ImGui frames.
 	const bool detachedWindows = ImGui::GetPlatformIO().Viewports.Size > 1;
 	const bool recentlyActive = now - lastActivity < std::chrono::seconds(1);
+	// Active frames are already redrawn, so draw them straight to the window.
+	// The first inactive frame rebuilds the cache before it can be reused.
+	const bool renderDirectly = recentlyActive || detachedWindows || !playingTimelines.empty();
+	if (!renderDirectly && (!cachedView.isAllocated() || cachedView.getWidth() != width || cachedView.getHeight() != height)) {
+		ofFboSettings settings;
+		settings.width = width;
+		settings.height = height;
+		settings.internalformat = GL_RGBA8;
+		settings.useDepth = false;
+		settings.useStencil = false;
+		cachedView.allocate(settings);
+		viewDirty = true;
+	}
 	const bool animated = viewHasWatchedParams || !groupToggleTimes.empty() || !controllers.learning.empty() ||
 		!diffParams.empty() || !missingPresetParams.empty() || !blinkingBoundParams.empty() ||
 		(highlightChangesSinceLoad && !changedSinceLoad.empty());
 	// Periodic frames keep tooltips, caret blinking and other ImGui timers alive.
 	const auto refreshInterval = animated ? std::chrono::milliseconds(200) : std::chrono::milliseconds(1000);
-	const bool refresh = viewDirty || recentlyActive || detachedWindows || !playingTimelines.empty() ||
+	const bool refresh = renderDirectly || viewDirty ||
 		now - lastViewRender >= refreshInterval;
 	if (!refresh && cachedView.isAllocated()) return ViewRenderMode::ReuseCache;
 	viewDirty = false;
 	lastViewRender = now;
 	viewHasWatchedParams = false;
-	return cachedView.isAllocated() && !detachedWindows ? ViewRenderMode::RenderToCache : ViewRenderMode::RenderDirectly;
+	return !renderDirectly && cachedView.isAllocated() ? ViewRenderMode::RenderToCache : ViewRenderMode::RenderDirectly;
 }
 
 void ofApp::updateViewInteraction() {
