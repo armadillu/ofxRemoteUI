@@ -1168,7 +1168,10 @@ void ofApp::drawParameter(const std::string &name, const RemoteUIParam &p, const
 	if (labelHovered && !ImGui::IsPopupOpen("parameter-context")) {
 		ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
 		if (ImGui::BeginTooltip()) {
+			const float wrapWidth = ImGui::CalcTextSize("abcdefghijklmnopqrstuvwxyz").x * (60.f / 26.f);
+			ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + wrapWidth);
 			drawParameterDetails(name, edited ? *edited : p, canBind);
+			ImGui::PopTextWrapPos();
 			ImGui::EndTooltip();
 		}
 	}
