@@ -201,6 +201,8 @@ size_t ofApp::drawParameterPanel() {
 	const char *descriptionLabel = "Desc.";
 	const float checkboxWidth = ImGui::GetFrameHeight() + style.ItemInnerSpacing.x + ImGui::CalcTextSize(descriptionLabel).x;
 	ImGui::SetNextItemWidth(std::max(1.f, ImGui::GetContentRegionAvail().x - clearWidth - checkboxWidth - style.ItemSpacing.x * 2.f));
+	// ImGui maps Cmd to ImGuiMod_Ctrl on macOS.
+	ImGui::SetNextItemShortcut(ImGuiMod_Ctrl | ImGuiKey_F, ImGuiInputFlags_RouteGlobal);
 	ImGui::InputTextWithHint("##filter", "type here...", filterBuffer, sizeof(filterBuffer));
 	ImGui::SameLine();
 	ImGui::Checkbox(descriptionLabel, &searchParameterDescriptions);
