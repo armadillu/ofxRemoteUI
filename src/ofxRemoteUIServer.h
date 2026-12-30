@@ -398,6 +398,12 @@ protected:
 
 #ifdef OF_AVAILABLE
 	
+	std::string builtInUiSettingsPath();
+	void loadBuiltInUiSettings();
+	void saveBuiltInUiSettings();
+	float baseBuiltInUiScale = 1.f;
+	float builtInUiScaleMultiplier = 1.f;
+
 	void			_appExited(ofEventArgs &e);
 	void			_draw(ofEventArgs &d);
 	void			_update(ofEventArgs &d);

@@ -35,6 +35,8 @@
 #endif
 
 #ifdef OF_AVAILABLE
+#include "ofJson.h"
+#include <cmath>
 #ifndef TARGET_OF_IOS
 	#include "ofAppNoWindow.h"
 #endif
@@ -1227,6 +1229,9 @@ void ofxRemoteUIServer::setup(int port_, float updateInterval_){
 	setNewParamColor(1);
 	setNewParamColorVariation(true);
 	RUI_LOAD_FROM_XML(); //we load at setup time - all values are store even b4 they are defined in src!
+	#ifdef OF_AVAILABLE
+	loadBuiltInUiSettings();
+	#endif
 
 	#ifdef TARGET_OSX
 	#ifdef RUI_ENABLE_QUERYSERVER
@@ -1239,13 +1244,74 @@ void ofxRemoteUIServer::setup(int port_, float updateInterval_){
 }
 
 #ifdef OF_AVAILABLE
+std::string ofxRemoteUIServer::builtInUiSettingsPath(){
+	const std::string name = "ofxRemoteUIOverlaySettings.json";
+	return ofToDataPath(directoryPrefix.empty() ? "configs/" + name : getFinalPath(name), true);
+}
+
+void ofxRemoteUIServer::loadBuiltInUiSettings(){
+	const auto path = builtInUiSettingsPath();
+	ofFile file(path);
+	if(!file.is_open()){
+		if(ofFile::doesFileExist(path, false)){
+			RLOG_WARNING << "Unable to read UI settings at " << path;
+		}
+		return;
+	}
+
+	const auto settings = ofJson::parse(file, nullptr, false);
+	if(!settings.is_object()){
+		RLOG_WARNING << "Invalid UI settings at " << path;
+		return;
+	}
+	const auto scale = settings.find("fontScale");
+	if(scale != settings.end() && scale->is_number()){
+		const float multiplier = scale->get<float>();
+		if(std::isfinite(multiplier) && multiplier > 0){
+			builtInUiScaleMultiplier = multiplier;
+			setBuiltInUiScale(baseBuiltInUiScale);
+		}
+	}
+	const auto notifications = settings.find("notifications");
+	if(notifications != settings.end() && notifications->is_boolean()){
+		drawNotifications = notifications->get<bool>();
+	}
+}
+
+void ofxRemoteUIServer::saveBuiltInUiSettings(){
+	const of::filesystem::path path = builtInUiSettingsPath();
+	std::error_code error;
+	of::filesystem::create_directories(path.parent_path(), error);
+	if(error){
+		RLOG_WARNING << "Unable to create the UI settings directory at " << path.parent_path() << ": " << error.message();
+		return;
+	}
+
+	const ofJson settings = {{"fontScale", builtInUiScaleMultiplier}, {"notifications", drawNotifications}};
+	auto temporary = path;
+	temporary += "." + ofToString(ofGetSystemTimeMicros()) + ".tmp";
+	ofFile file(temporary, ofFile::WriteOnly);
+	file << settings.dump(2) << '\n';
+	file.close();
+	if(file){
+		of::filesystem::rename(temporary, path, error);
+		if(!error) return;
+	}
+
+	RLOG_WARNING << "Unable to save UI settings at " << path;
+	of::filesystem::remove(temporary, error);
+}
+
 void ofxRemoteUIServer::_appExited(ofEventArgs &e){
 	#ifdef RUI_HAS_BUILT_IN_IMGUI
 	finishBuiltInImGui();
 	#endif
+	if(enabled){
+		RLOG_NOTICE << "Closing ofxRemoteUIServer...";
+		OFX_REMOTEUI_SERVER_CLOSE();		//stop the server
+	}
+	saveBuiltInUiSettings();
 	if(!enabled) return;
-	RLOG_NOTICE << "Closing ofxRemoteUIServer...";
-	OFX_REMOTEUI_SERVER_CLOSE();		//stop the server
 	if(saveToXmlOnExit){
 		RLOG_NOTICE << "Saving to XML on exit...";
 		OFX_REMOTEUI_SERVER_SAVE_TO_XML();	//save values to XML
@@ -1482,8 +1548,13 @@ bool ofxRemoteUIServer::_keyPressed(ofKeyEventArgs &e){
 				selectedGroupPreset = 0;
 				}break;
 
-			case '+': setBuiltInUiScale(builtInClient.getScale() + 0.1f); break;
-			case '-': setBuiltInUiScale(MAX(builtInClient.getScale() - 0.1f, 0.5f)); break;
+			case '+':
+			case '-': {
+				const float current = builtInClient.getScale();
+				const float next = e.key == '+' ? current + 0.1f : std::max(current - 0.1f, 0.5f);
+				builtInUiScaleMultiplier = next / baseBuiltInUiScale;
+				setBuiltInUiScale(baseBuiltInUiScale);
+			} break;
 			case '[': builtInClient.adjustColumnWidth(-20); break;
 			case ']': builtInClient.adjustColumnWidth(20); break;
 			case '.': builtInClient.scrollColumns(1); break;
@@ -1740,7 +1811,10 @@ void ofxRemoteUIServer::setUiColumnWidth(int width){
 }
 
 void ofxRemoteUIServer::setBuiltInUiScale(float scale){
-	builtInClient.setScale(scale, onScreenNotifications);
+	const float scaled = scale * builtInUiScaleMultiplier;
+	if(!std::isfinite(scaled) || scaled <= 0) return;
+	baseBuiltInUiScale = scale;
+	builtInClient.setScale(scaled, onScreenNotifications);
 }
 
 void ofxRemoteUIServer::setCustomScreenHeight(int height){

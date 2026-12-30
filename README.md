@@ -327,7 +327,9 @@ The bottom row toggles all groups and has seven temporary slots. Click an empty 
 
 Use a GLFW window with OpenGL 3.2 or newer. The client joins your app's ImGui frame when a context already exists, or starts its own when you first open it. Dock the panel at an edge of the app’s ImGui dockspace. In a decorated window, drag the title bar beyond the host’s edge to detach it as a native palette on backends with viewport support. The panel stays inside the host in fullscreen and borderless modes. To use the standalone client's font in the built-in window, copy `ImguiClient/bin/data/fonts/Rubik-Regular.ttf` into your app's `bin/data/fonts`. If your app owns the ImGui context, set Rubik as its default font with ofxDearImGui. Add `Rubik-Bold.ttf` to the same folder for the group headings.
 
-The built-in UI can be set to draw in any scale (useful for retina screens) by using:
+In the keyboard overlay, press **+** or **−** to resize the text and **N** to toggle on-screen notifications. RemoteUI saves both preferences at app exit and loads them at startup from `bin/data/configs/ofxRemoteUIOverlaySettings.json`. If the app sets a directory with `RUI_SET_CONFIGS_DIR`, RemoteUI uses that directory.
+
+Set the base scale for the keyboard overlay, for example to match a Retina display, with:
 ```
 RUI_GET_INSTANCE()->setBuiltInUiScale(scale);
 ```
