@@ -48,60 +48,66 @@ void prepareBuiltInImGuiPlacement(float scale) {
 constexpr char builtInImGuiSettingsType[] = "ofxRemoteUI";
 constexpr char builtInImGuiSettingsEntry[] = "BuiltInClient";
 
-void readBuiltInImGuiScale(float &value, const char *line) {
-	float scale;
-	if (std::sscanf(line, "Scale=%f", &scale) == 1 && std::isfinite(scale)) {
-		value = ofClamp(scale, .7f, 1.7f);
-	}
+struct BuiltInImGuiSettings {
+	float scale = 1.f;
+	float columnWidth = 300.f;
+	float scrollWheelGain = 1.f;
+	bool colorParamsUseHsv = false;
+};
+
+void readBuiltInImGuiSettings(BuiltInImGuiSettings &settings, const char *line) {
+	float value;
+	int enabled;
+	if (std::sscanf(line, "Scale=%f", &value) == 1 && std::isfinite(value)) settings.scale = ofClamp(value, .7f, 1.7f);
+	else if (std::sscanf(line, "ColumnWidth=%f", &value) == 1 && std::isfinite(value)) settings.columnWidth = ofClamp(value, 220.f, 500.f);
+	else if (std::sscanf(line, "ScrollWheelGain=%f", &value) == 1 && std::isfinite(value)) settings.scrollWheelGain = ofClamp(value, .1f, 10.f);
+	else if (std::sscanf(line, "ColorParamsUseHsv=%d", &enabled) == 1) settings.colorParamsUseHsv = enabled != 0;
 }
 
-float &builtInImGuiScaleSetting() {
+BuiltInImGuiSettings &builtInImGuiSettings() {
 	if (auto *handler = ImGui::FindSettingsHandler(builtInImGuiSettingsType)) {
-		return *static_cast<float *>(handler->UserData);
+		return *static_cast<BuiltInImGuiSettings *>(handler->UserData);
 	}
 
 	auto *context = ImGui::GetCurrentContext();
-	auto *scale = new float(1.f);
-	// The host may already have loaded its settings before setting up RemoteUI.
-	// Read just our entry from ImGui's retained copy to leave its layout alone.
+	auto *settings = new BuiltInImGuiSettings;
+	// The host may have loaded its settings before RemoteUI registered its handler.
 	if (!context->SettingsIniData.empty()) {
-		std::istringstream settings(context->SettingsIniData.c_str());
+		std::istringstream input(context->SettingsIniData.c_str());
 		const std::string header = std::string("[") + builtInImGuiSettingsType + "][" + builtInImGuiSettingsEntry + "]";
 		bool inEntry = false;
-		for (std::string line; std::getline(settings, line);) {
+		for (std::string line; std::getline(input, line);) {
 			if (!line.empty() && line.back() == '\r') line.pop_back();
 			if (!line.empty() && line.front() == '[') inEntry = line == header;
-			else if (inEntry) readBuiltInImGuiScale(*scale, line.c_str());
+			else if (inEntry) readBuiltInImGuiSettings(*settings, line.c_str());
 		}
 	}
 
 	ImGuiSettingsHandler handler;
 	handler.TypeName = builtInImGuiSettingsType;
 	handler.TypeHash = ImHashStr(handler.TypeName);
-	handler.UserData = scale;
+	handler.UserData = settings;
 	handler.ReadOpenFn = [](ImGuiContext *, ImGuiSettingsHandler *handler, const char *name) -> void * {
 		return std::strcmp(name, builtInImGuiSettingsEntry) == 0 ? handler->UserData : nullptr;
 	};
 	handler.ReadLineFn = [](ImGuiContext *, ImGuiSettingsHandler *, void *entry, const char *line) {
-		readBuiltInImGuiScale(*static_cast<float *>(entry), line);
+		readBuiltInImGuiSettings(*static_cast<BuiltInImGuiSettings *>(entry), line);
 	};
 	handler.WriteAllFn = [](ImGuiContext *, ImGuiSettingsHandler *handler, ImGuiTextBuffer *out) {
-		out->appendf("[%s][%s]\nScale=%.3f\n\n", handler->TypeName, builtInImGuiSettingsEntry,
-			*static_cast<float *>(handler->UserData));
+		const auto &s = *static_cast<BuiltInImGuiSettings *>(handler->UserData);
+		out->appendf("[%s][%s]\nScale=%.3f\nColumnWidth=%.1f\nScrollWheelGain=%.2f\nColorParamsUseHsv=%d\n\n",
+			handler->TypeName, builtInImGuiSettingsEntry, s.scale, s.columnWidth, s.scrollWheelGain, s.colorParamsUseHsv);
 	};
 	ImGui::AddSettingsHandler(&handler);
-
-	// Leave this handler in the host context after the panel detaches so ImGui
-	// can still write the scale when it saves its settings at shutdown.
 	ImGuiContextHook cleanup;
 	cleanup.Type = ImGuiContextHookType_Shutdown;
-	cleanup.UserData = scale;
-	cleanup.Callback = [](ImGuiContext *, ImGuiContextHook *hook) {
-		delete static_cast<float *>(hook->UserData);
-	};
+	cleanup.UserData = settings;
+	cleanup.Callback = [](ImGuiContext *, ImGuiContextHook *hook) { delete static_cast<BuiltInImGuiSettings *>(hook->UserData); };
 	ImGui::AddContextHook(context, &cleanup);
-	return *scale;
+	return *settings;
 }
+
+float &builtInImGuiScaleSetting() { return builtInImGuiSettings().scale; }
 
 void adjustBuiltInImGuiScale(float delta) {
 	auto &scale = builtInImGuiScaleSetting();
@@ -272,7 +278,7 @@ bool editBuiltInImGuiBool(RemoteUIParam &p, float controlWidth) {
 	return changed;
 }
 
-bool editBuiltInImGuiParam(RemoteUIParam &p, float controlWidth) {
+bool editBuiltInImGuiParam(RemoteUIParam &p, float controlWidth, bool useHsv) {
 	switch (p.type) {
 		case REMOTEUI_PARAM_FLOAT:
 			if (p.minFloat < p.maxFloat && p.minFloat > -FLT_MAX / 2 && p.maxFloat < FLT_MAX / 2) {
@@ -324,7 +330,7 @@ bool editBuiltInImGuiParam(RemoteUIParam &p, float controlWidth) {
 		}
 		case REMOTEUI_PARAM_COLOR: {
 			float rgba[] = {p.redVal / 255.f, p.greenVal / 255.f, p.blueVal / 255.f, p.alphaVal / 255.f};
-			if (!ImGui::ColorEdit4("##value", rgba, ImGuiColorEditFlags_AlphaBar)) return false;
+			if (!ImGui::ColorEdit4("##value", rgba, ImGuiColorEditFlags_AlphaBar | (useHsv ? ImGuiColorEditFlags_DisplayHSV : ImGuiColorEditFlags_DisplayRGB))) return false;
 			p.redVal = static_cast<unsigned char>(ofClamp(rgba[0], 0.f, 1.f) * 255.f + .5f);
 			p.greenVal = static_cast<unsigned char>(ofClamp(rgba[1], 0.f, 1.f) * 255.f + .5f);
 			p.blueVal = static_cast<unsigned char>(ofClamp(rgba[2], 0.f, 1.f) * 255.f + .5f);
@@ -336,7 +342,7 @@ bool editBuiltInImGuiParam(RemoteUIParam &p, float controlWidth) {
 	}
 }
 
-BuiltInImGuiParamEdit drawBuiltInImGuiParam(const std::string &name, RemoteUIParam &p, bool canRestore, bool canUndo, bool watched) {
+BuiltInImGuiParamEdit drawBuiltInImGuiParam(const std::string &name, RemoteUIParam &p, bool canRestore, bool canUndo, bool watched, bool useHsv) {
 	ImGui::PushID(name.c_str());
 	const auto pos = ImGui::GetCursorScreenPos();
 	const float width = ImGui::GetContentRegionAvail().x;
@@ -358,7 +364,7 @@ BuiltInImGuiParamEdit drawBuiltInImGuiParam(const std::string &name, RemoteUIPar
 	}
 	ImGui::SetNextItemWidth(controlWidth);
 	BuiltInImGuiParamEdit edit;
-	if (editBuiltInImGuiParam(p, controlWidth)) edit.action = BuiltInImGuiParamAction::Edit;
+	if (editBuiltInImGuiParam(p, controlWidth, useHsv)) edit.action = BuiltInImGuiParamAction::Edit;
 	edit.active = ImGui::IsItemActive();
 	edit.activated = ImGui::IsItemActivated();
 	ImGui::PopStyleColor(tinted ? 5 : 3);
@@ -514,7 +520,8 @@ void ofxRemoteUIServer::drawBuiltInImGuiWindow() {
 		updates.push_back(std::move(event));
 	};
 
-	const float scale = builtInImGuiScaleSetting();
+	auto &settings = builtInImGuiSettings();
+	const float scale = settings.scale;
 	ImGui::SetNextWindowSize({660.f, 640.f}, ImGuiCond_FirstUseEver);
 	prepareBuiltInImGuiPlacement(scale);
 	const auto background = ofxRemoteUIImGuiStyle::defaultWindowColor();
@@ -538,6 +545,9 @@ void ofxRemoteUIServer::drawBuiltInImGuiWindow() {
 	ImGui::PushStyleColor(ImGuiCol_HeaderActive, palette.tone(.48f));
 	ImGui::PushStyleColor(ImGuiCol_CheckboxSelectedBg, palette.tone(.32f));
 	ImGui::PushStyleColor(ImGuiCol_CheckMark, palette.tone(.98f));
+	ImGui::PushStyleColor(ImGuiCol_ResizeGrip, palette.tone(.30f, .7f));
+	ImGui::PushStyleColor(ImGuiCol_ResizeGripHovered, palette.tone(.40f, .85f));
+	ImGui::PushStyleColor(ImGuiCol_ResizeGripActive, palette.tone(.50f));
 	ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * scale);
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {10.f * scale, 10.f * scale});
 	ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {10.f * scale, 3.f * scale});
@@ -686,7 +696,11 @@ void ofxRemoteUIServer::drawBuiltInImGuiWindow() {
 		// The flat slot buttons inherit the collapse button's text baseline on this line.
 		const float footerRowHeight = std::max(frameHeight, slotInset + slotHeight + layout.FramePadding.y);
 		const float footerHeight = std::ceil(footerRowHeight + std::max(1.f, layout.SeparatorSize) + 2.f * layout.ItemSpacing.y);
-		if (ImGui::BeginChild("parameters", {0.f, -footerHeight})) {
+		if (ImGui::BeginChild("parameters", {0.f, -footerHeight}, 0, ImGuiWindowFlags_NoScrollWithMouse)) {
+			if (ImGui::IsWindowHovered() && !ImGui::GetIO().KeyShift && ImGui::GetIO().MouseWheel != 0.f) {
+				const float step = std::floor(std::min(5.f * ImGui::GetFontSize(), ImGui::GetWindowHeight() * .67f));
+				ImGui::SetScrollY(ImGui::GetScrollY() - ImGui::GetIO().MouseWheel * step * settings.scrollWheelGain);
+			}
 			for (const auto &entry : orderedKeys) {
 				const auto param = params.find(entry.second);
 				if (param == params.end() || param->second.type == REMOTEUI_PARAM_UNKNOWN) continue;
@@ -718,7 +732,7 @@ void ofxRemoteUIServer::drawBuiltInImGuiWindow() {
 
 			// Keep groups intact and distribute their rows in registration order.
 			// Use expanded heights so collapsing a group does not move the others.
-			const float minimumColumnWidth = std::max(300.f, ImGui::GetFontSize() * 20.f);
+			const float minimumColumnWidth = settings.columnWidth * scale;
 			const int columnsThatFit = static_cast<int>(ImGui::GetContentRegionAvail().x / minimumColumnWidth);
 			const int columnCount = std::max(1, std::min(columnsThatFit, static_cast<int>(visibleGroups.size())));
 			if (columnCount > 1) ImGui::Columns(columnCount, "parameter-columns", false);
@@ -791,7 +805,7 @@ void ofxRemoteUIServer::drawBuiltInImGuiWindow() {
 							const auto undo = builtInImGuiUndoValues.find(*name);
 							const bool watched = std::find(paramsToWatch.begin(), paramsToWatch.end(), *name) != paramsToWatch.end();
 							const auto edit = drawBuiltInImGuiParam(*name, live, launch != builtInImGuiLaunchValues.end(),
-								undo != builtInImGuiUndoValues.end(), watched);
+								undo != builtInImGuiUndoValues.end(), watched, settings.colorParamsUseHsv);
 							if (edit.action == BuiltInImGuiParamAction::ToggleWatch) {
 								if (watched) removeParamWatch(*name);
 								else watchParamOnScreen(*name);
@@ -856,11 +870,25 @@ void ofxRemoteUIServer::drawBuiltInImGuiWindow() {
 		}
 		ImGui::EndDisabled();
 
+		ImGui::SameLine();
+		if (ImGui::Button("Settings")) ImGui::OpenPopup("RemoteUI settings");
+		const float controlsEnd = ImGui::GetItemRectMax().x - ImGui::GetWindowPos().x;
+		if (ImGui::BeginPopup("RemoteUI settings")) {
+			float percent = settings.scale * 100.f;
+			bool changed = ImGui::SliderFloat("UI Scale", &percent, 70.f, 170.f, "%.0f%%");
+			if (changed) settings.scale = percent / 100.f;
+			changed |= ImGui::SliderFloat("Column width", &settings.columnWidth, 220.f, 500.f, "%.0f px");
+			changed |= ImGui::SliderFloat("Scroll wheel gain", &settings.scrollWheelGain, .1f, 10.f, "%.1fx");
+			changed |= ImGui::Checkbox("Show color parameters as HSVA", &settings.colorParamsUseHsv);
+			if (changed) ImGui::MarkIniSettingsDirty();
+			ImGui::EndPopup();
+		}
+
 		const auto slotCount = builtInImGuiSlots.size();
 		const float slotGap = std::round(3.f * scale);
 		const float slotsStart = ImGui::GetCursorPosX();
 		const float available = ImGui::GetContentRegionAvail().x;
-		const float collapseEnd = ImGui::GetItemRectMax().x - ImGui::GetWindowPos().x;
+		const float collapseEnd = controlsEnd;
 		const float slotsAvail = std::max(1.f, slotsStart + available - collapseEnd - slotGap * slotCount);
 		const float slotWidth = std::min(slotHeight, slotsAvail / slotCount);
 		const float slotsWidth = slotWidth * slotCount + slotGap * (slotCount - 1);
@@ -906,7 +934,7 @@ void ofxRemoteUIServer::drawBuiltInImGuiWindow() {
 	}
 	ImGui::End();
 	ImGui::PopStyleVar(10);
-	ImGui::PopStyleColor(15 + static_cast<int>(dockColors.size()));
+	ImGui::PopStyleColor(18 + static_cast<int>(dockColors.size()));
 	ImGui::PopFont();
 
 	if (!preset.empty() && presetAction == BuiltInImGuiPresetAction::Delete) {
