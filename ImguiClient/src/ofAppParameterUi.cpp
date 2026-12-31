@@ -687,11 +687,31 @@ void ofApp::drawGroupHeader(const std::string &name, const RemoteUIParam &param,
 	ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(1.f, 1.f, 1.f, .16f));
 	ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(1.f, 1.f, 1.f, .24f));
 	const bool filtering = filterBuffer[0] != '\0';
-	if (filtering) ImGui::Dummy(ImVec2(titleWidth, height));
-	else if (ImGui::Button("##toggle-group", ImVec2(titleWidth, height))) {
+	if (ImGui::Button("##toggle-group", ImVec2(titleWidth, height)) && !filtering) {
 		if (collapsedGroups.count(group)) collapsedGroups.erase(group); else collapsedGroups.insert(group);
 		groupToggleTimes[group] = ofGetElapsedTimef();
 		saveCollapsedGroups();
+	}
+	if (ImGui::BeginPopupContextItem("group-context")) {
+		std::vector<std::pair<std::string, RemoteUIParam>> restoredParams;
+		for (const auto &paramName : client.getAllParamNamesList()) {
+			const auto &current = client.getParamRefForName(paramName);
+			const auto baseline = changeBaseline.find(paramName);
+			if (current.group != group || current.type == REMOTEUI_PARAM_SPACER ||
+				baseline == changeBaseline.end() || current.type != baseline->second.type ||
+				sameParameterValue(current, baseline->second)) continue;
+			auto restored = current;
+			if (copyParameterValue(restored, baseline->second)) restoredParams.emplace_back(paramName, std::move(restored));
+		}
+		if (ImGui::MenuItem("Restore group parameter values", nullptr, false,
+			client.isReadyToSend() && !continuousRefresh && !restoredParams.empty())) {
+			for (const auto &[paramName, restored] : restoredParams) sendEditedParam(paramName, restored);
+			appendLog("Restored baseline values for group \"" + group + "\" (" + ofToString(restoredParams.size()) + " parameters)");
+		}
+		if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+			ImGui::SetTooltip("Restores all parameters in this group to their values from the first sync or last acknowledged save.");
+		if (ImGui::MenuItem("Copy parameter group name")) ImGui::SetClipboardText(group.c_str());
+		ImGui::EndPopup();
 	}
 	const float fontSize = ImGui::GetFontSize();
 	const float arrowSize = fontSize * .70f;

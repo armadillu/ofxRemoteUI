@@ -497,6 +497,7 @@ void ofxRemoteUIServer::drawBuiltInImGuiWindow() {
 	std::vector<RemoteUIServerCallBackArg> updates;
 	std::string preset;
 	std::string presetGroup;
+	bool saveSettings = false;
 	auto presetAction = BuiltInImGuiPresetAction::Load;
 	auto captureValues = [&](const std::string &group) {
 		BuiltInImGuiValues result;
@@ -871,6 +872,9 @@ void ofxRemoteUIServer::drawBuiltInImGuiWindow() {
 		ImGui::EndDisabled();
 
 		ImGui::SameLine();
+	if (ImGui::Button("Save")) saveSettings = true;
+	ImGui::SetItemTooltip("Save current values to the default XML");
+	ImGui::SameLine();
 		if (ImGui::Button("Settings")) ImGui::OpenPopup("RemoteUI settings");
 		const float controlsEnd = ImGui::GetItemRectMax().x - ImGui::GetWindowPos().x;
 		if (ImGui::BeginPopup("RemoteUI settings")) {
@@ -936,6 +940,8 @@ void ofxRemoteUIServer::drawBuiltInImGuiWindow() {
 	ImGui::PopStyleVar(10);
 	ImGui::PopStyleColor(18 + static_cast<int>(dockColors.size()));
 	ImGui::PopFont();
+
+	if (saveSettings) saveToXML(OFXREMOTEUI_SETTINGS_FILENAME);
 
 	if (!preset.empty() && presetAction == BuiltInImGuiPresetAction::Delete) {
 		deleteBuiltInPreset(preset, presetGroup);
