@@ -165,6 +165,16 @@ void ofApp::applyHistoryEdit(bool redo, Edit edit) {
 	invalidateView();
 }
 
+std::array<bool, ofApp::slotCount> ofApp::recallableSlots() {
+	std::array<bool, slotCount> enabled{};
+	if (!canReplay()) return enabled;
+	const auto it = slotsByServer.find(bindingServer());
+	if (it != slotsByServer.end()) {
+		for (int i = 0; i < slotCount; ++i) enabled[i] = !it->second[i].params.empty();
+	}
+	return enabled;
+}
+
 void ofApp::useSlot(int index) {
 	auto &slot = slotsByServer[bindingServer()][index];
 	const std::string label = "Slot " + ofToString(index + 1);

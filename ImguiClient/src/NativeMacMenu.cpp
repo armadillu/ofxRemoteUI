@@ -3,6 +3,7 @@
 
 #include <objc/message.h>
 #include <objc/runtime.h>
+#include <string>
 
 #if __has_include("BuildCommit.h")
 #include "BuildCommit.h"
@@ -18,7 +19,7 @@ static id hostWindowsMenu = nil;
 static id aboutItem = nil;
 static id previousAboutTarget = nil;
 static SEL previousAboutAction = nullptr;
-static id items[RestartAllTimelines + 1] = {};
+static id items[LoadSlot7 + 1] = {};
 
 template<typename R, typename... A> R send(id object, const char *selector, A... args) {
     return reinterpret_cast<R (*)(id, SEL, A...)>(objc_msgSend)(object, sel_registerName(selector), args...);
@@ -60,7 +61,8 @@ static id makeMenu(const char *title, int index, id mainMenu) {
     send<void>(root, "setSubmenu:", menu);
     send<void>(mainMenu, "addItem:", root);
     send<void>(menu, "release");
-    roots[index] = root;
+	if (index >= 0) roots[index] = root;
+	else send<void>(root, "release"); // Submenus are owned by their parent.
     return menu;
 }
 static void add(id menu, const char *title, Command command, const char *key = "", bool shift = false, bool option = false) {
@@ -135,6 +137,12 @@ bool setup(Action handler) {
     add(remote, "Save Current Values to Server", Save, "s");
     add(remote, "Restore Launch Values", RestoreLaunch, "r");
     add(remote, "Restore Code Defaults", RestoreDefaults, "r", true);
+	id slots = makeMenu("Load Temporary Slot", -1, remote);
+	for (int i = LoadSlot1; i <= LoadSlot7; ++i) {
+		const auto number = std::to_string(i - LoadSlot1 + 1);
+		add(slots, ("Slot " + number).c_str(), static_cast<Command>(i), number.c_str());
+	}
+	updateSlots({});
     separator(remote);
     add(remote, "Copy Parameter Values", CopyValues, "c", true);
     add(remote, "Paste Parameter Values", PasteValues, "v", true);
@@ -146,9 +154,9 @@ bool setup(Action handler) {
     add(remote, "Blink MIDI-Bound Parameters", BlinkMidi);
     add(remote, "Blink USB Controller-Bound Parameters", BlinkUsb);
     separator(hostWindowsMenu);
-    add(hostWindowsMenu, "Action Log", ActivityPanel, "1");
-    add(hostWindowsMenu, "Server Log", ServerLogPanel, "2");
-    add(hostWindowsMenu, "Controller Bindings", BindingsPanel, "3");
+	add(hostWindowsMenu, "Action Log", ActivityPanel);
+	add(hostWindowsMenu, "Server Log", ServerLogPanel);
+	add(hostWindowsMenu, "Controller Bindings", BindingsPanel, "b");
     id timeline = makeMenu("Timeline", 2, mainMenu);
     add(timeline, "Play All", PlayAllTimelines, "p", false, true);
     add(timeline, "Pause All", PauseAllTimelines, "u", false, true);
@@ -201,6 +209,11 @@ void updateTimeline(bool canPlay, bool canPause, bool canRestart) {
     send<void>(items[PlayAllTimelines], "setEnabled:", canPlay);
     send<void>(items[PauseAllTimelines], "setEnabled:", canPause);
     send<void>(items[RestartAllTimelines], "setEnabled:", canRestart);
+}
+void updateSlots(const std::array<bool, LoadSlot7 - LoadSlot1 + 1> &enabled) {
+	if (!target) return;
+	for (int i = LoadSlot1; i <= LoadSlot7; ++i)
+		send<void>(items[i], "setEnabled:", enabled[i - LoadSlot1]);
 }
 void shutdown() {
     if (!target) return;

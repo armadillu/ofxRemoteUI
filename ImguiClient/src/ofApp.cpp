@@ -87,6 +87,17 @@ void ofApp::setup() {
 	NativeMacMenu::setup([this](NativeMacMenu::Command command) {
 		invalidateView();
 		switch (command) {
+			case NativeMacMenu::LoadSlot1:
+			case NativeMacMenu::LoadSlot2:
+			case NativeMacMenu::LoadSlot3:
+			case NativeMacMenu::LoadSlot4:
+			case NativeMacMenu::LoadSlot5:
+			case NativeMacMenu::LoadSlot6:
+			case NativeMacMenu::LoadSlot7: {
+				const int index = command - NativeMacMenu::LoadSlot1;
+				if (recallableSlots()[index]) useSlot(index);
+				break;
+			}
 			case NativeMacMenu::Connect: connectTo(hostBuffer, portBuffer); break;
 			case NativeMacMenu::Undo: replayEdit(false); break;
 			case NativeMacMenu::Redo: replayEdit(true); break;
@@ -190,6 +201,7 @@ void ofApp::update() {
 		historyEnabled && !undoStack.empty(), historyEnabled && !redoStack.empty());
 	const auto timelineMenu = timelineMenuState();
 	NativeMacMenu::updateTimeline(timelineMenu.canPlay, timelineMenu.canPause, timelineMenu.canRestart);
+	NativeMacMenu::updateSlots(recallableSlots());
 	#endif
 	using Clock = std::chrono::steady_clock;
 	const auto now = Clock::now();
@@ -231,9 +243,12 @@ void ofApp::drawMenuBar() {
 	if (menuConnected && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_C, menuShortcutFlags)) glfwSetClipboardString(glfwGetCurrentContext(), client.getValuesAsString().c_str());
 	if (menuConnected && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_V, menuShortcutFlags)) { const char *v = glfwGetClipboardString(glfwGetCurrentContext()); if (v) applyClipboardValues(v); }
 	if (menuConnected && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_G, menuShortcutFlags)) toggleAllGroups();
-	if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_1, menuShortcutFlags)) showLogPanel = !showLogPanel;
-	if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_2, menuShortcutFlags)) showServerLogPanel = !showServerLogPanel;
-	if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_3, menuShortcutFlags)) { showBindings = true; bindingServerFilter.clear(); focusBindings = true; }
+	const auto slotEnabled = recallableSlots();
+	for (int i = 0; i < slotCount; ++i) {
+		const auto key = static_cast<ImGuiKey>(ImGuiKey_1 + i);
+		if (slotEnabled[i] && ImGui::Shortcut(ImGuiMod_Ctrl | key, menuShortcutFlags)) useSlot(i);
+	}
+	if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_B, menuShortcutFlags)) { showBindings = true; bindingServerFilter.clear(); focusBindings = true; }
 	if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Comma, menuShortcutFlags)) showSettings = !showSettings;
 	if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Q, menuShortcutFlags)) ofExit();
 
@@ -263,6 +278,13 @@ void ofApp::drawMenuBar() {
 			if (ImGui::MenuItem("Save Current Values to Server", "Ctrl+S", false, menuConnected)) client.saveCurrentStateToDefaultXML();
 			if (ImGui::MenuItem("Restore Launch Values", "Ctrl+R", false, menuConnected)) restoreValues(false);
 			if (ImGui::MenuItem("Restore Code Defaults", "Ctrl+Shift+R", false, menuConnected)) restoreValues(true);
+			if (ImGui::BeginMenu("Load Temporary Slot")) {
+				for (int i = 0; i < slotCount; ++i) {
+					const auto number = ofToString(i + 1);
+					if (ImGui::MenuItem(("Slot " + number).c_str(), ("Ctrl+" + number).c_str(), false, slotEnabled[i])) useSlot(i);
+				}
+				ImGui::EndMenu();
+			}
 			ImGui::Separator();
 			if (ImGui::MenuItem("Copy Parameter Values", "Ctrl+Shift+C", false, menuConnected)) glfwSetClipboardString(glfwGetCurrentContext(), client.getValuesAsString().c_str());
 			if (ImGui::MenuItem("Paste Parameter Values", "Ctrl+Shift+V", false, menuConnected)) { const char *v = glfwGetClipboardString(glfwGetCurrentContext()); if (v) applyClipboardValues(v); }
@@ -284,9 +306,9 @@ void ofApp::drawMenuBar() {
 			ImGui::EndMenu();
 		}
 		if (ImGui::BeginMenu("Windows")) {
-			ImGui::MenuItem("Action Log", "Ctrl+1", &showLogPanel);
-			ImGui::MenuItem("Server Log", "Ctrl+2", &showServerLogPanel);
-			if (ImGui::MenuItem("Controller Bindings", "Ctrl+3")) { showBindings = true; bindingServerFilter.clear(); focusBindings = true; }
+			ImGui::MenuItem("Action Log", nullptr, &showLogPanel);
+			ImGui::MenuItem("Server Log", nullptr, &showServerLogPanel);
+			if (ImGui::MenuItem("Controller Bindings", "Ctrl+B")) { showBindings = true; bindingServerFilter.clear(); focusBindings = true; }
 			ImGui::MenuItem("Settings", "Ctrl+,", &showSettings);
 			ImGui::EndMenu();
 		}

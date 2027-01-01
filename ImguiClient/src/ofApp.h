@@ -53,6 +53,7 @@ private:
 	static constexpr int slotCount = 7;
 	std::unordered_map<std::string, std::array<Snapshot, slotCount>> slotsByServer;
 	void drawSlots(float cellSize, float gap, size_t paramCount);
+	std::array<bool, slotCount> recallableSlots();
 	void useSlot(int index);
 	void drawMenuBar();
 	void drawLogPanel();
