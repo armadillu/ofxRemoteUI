@@ -14,6 +14,8 @@
 #include <unordered_set>
 #include <chrono>
 
+struct ImVec2;
+
 class ofApp : public ofBaseApp {
 public:
 	void setup() override;
@@ -43,7 +45,7 @@ private:
 	std::chrono::steady_clock::time_point lastViewRender{};
 	static void clientCallback(RemoteUIClientCallBackArg arg);
 	void onClientEvent(const RemoteUIClientCallBackArg &arg);
-	size_t drawParameterPanel();
+	ofRectangle drawParameterPanel();
 	int minimumWindowWidth = 0;
 	int appliedMinimumWidth = 0;
 	struct Snapshot {
@@ -66,11 +68,11 @@ private:
 	void useSlot(int index);
 	bool canApplySlotValues();
 	bool hasRemixPair() const;
-	void drawRemixPanel();
+	void assignRemixSlot(int slot, bool right);
+	void drawRemixMixer(ImVec2 slotsTop, float cellSize, float gap, float width);
 	void applyRemix();
 	void updateRemix(bool released);
 	void finishRemix();
-	bool showRemix = false;
 	int remixLeft = -1, remixRight = -1;
 	float remixPosition = 0.f;
 	std::optional<float> pendingRemixPosition;

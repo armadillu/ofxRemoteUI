@@ -230,21 +230,23 @@ In Settings, enable **Show color parameters as HSVA** to display color parameter
 
 Connect with the button or Cmd+K on macOS and Ctrl+K elsewhere. Both use the current Host and Port fields. Filtering temporarily reveals matches in collapsed groups. Matching a group title shows its entire group. Clear the filter to restore the previous layout. String edits apply on Enter, Tab or clicking away.
 
-The bottom-right count shows how many parameter values differ from the first sync or the last acknowledged **Save Current Values to Server**. It includes changes received from the server. Saving a named preset or capturing a slot leaves this baseline intact.
+The **Stats** panel shows the frame rate, total parameters, and how many values differ from the first sync or the last acknowledged **Save Current Values to Server**. The modified count includes changes received from the server. Saving a named preset or capturing a slot leaves this baseline intact.
 
-The seven cells above the count hold snapshots for each server IP address and port. Click an empty cell to capture all current client values, including hidden parameters. Use **Sync** first if the server may have changed independently. Click a numbered cell to recall it. Right-click a numbered cell and choose **Copy all parameters as text** to copy its saved values without recalling them. The text works with **Paste Parameter Values**. Choose **Delete slot** to clear the cell. Turn off **Non-Stop** before recalling. The activity log reports how many changes were sent and how many entries were skipped because parameters disappeared or became incompatible.
+The seven cells above the mixer hold snapshots for each server IP address and port. Click an empty cell to capture all current client values, including hidden parameters. Use **Sync** first if the server may have changed independently. Click a numbered cell to recall it. Right-click a numbered cell and choose **Copy all parameters as text** to copy its saved values without recalling them. The text works with **Paste Parameter Values**. Choose **Delete slot** to clear the cell. Turn off **Non-Stop** before recalling. The activity log reports how many changes were sent and how many entries were skipped because parameters disappeared or became incompatible.
 
-Right-click a numbered cell and choose **Update slot with current state** to replace its snapshot with all current client values, including hidden parameters. This keeps the slot selected in Remix Mode and updates the values used by the next fader move.
+Right-click a numbered cell and choose **Update slot with current state** to replace its snapshot with all current client values, including hidden parameters. This keeps the slot assigned to the mixer and updates the values used by the next fader move.
 
 On normal quit the client saves slot captures, updates and deletions to `temporary-slots.json` in the client settings folder. It restores slots at startup without applying values to the server. Apps using the same IP and port share the same slots. Connecting by hostname or by its resolved IP brings up the same slots. Watches, bindings and server preset files are unaffected.
 
-### Remix Mode
+### Mixer
 
-Open **Window → Remix Mode** on macOS or **Windows → Remix Mode** on Windows and Linux. Turn off **Non-Stop** and wait for sync to finish. Both dropdowns start empty. Pick two different filled temporary slots to enable the fader. Choosing the opposite slot swaps the pair. Selecting slots leaves the server untouched. Deleting a selected slot clears its selection, and reconnecting clears both selections.
+Right-click a numbered temporary slot and choose **Send to Mixer**, or drag it to either slot beside the mixer slider. The menu fills the left side first, then the right. When both sides are occupied, it replaces the right side. Drop onto a specific side to replace it, or drag an assigned slot to the other occupied side to swap them. Right-click a mixer slot and choose **Remove from Mixer** to clear that side. Deleting a numbered slot clears any mixer assignment, and reconnecting clears both sides.
+
+The mixer is always visible below the temporary slots. Assign two different slots, turn off **Non-Stop**, and wait for sync to finish to enable the slider. It reads **Mixer** while disabled and **Remix** with the current percentage while enabled. Assigning slots leaves the server untouched.
 
 The fader mixes live values from the left slot at 0 to the right slot at 1. Floats, integers and RGBA channels interpolate linearly. Integers and color channels round to the nearest whole number. Strings, enums and booleans use the left value below 0.5 and the right value at or above 0.5. The client includes hidden parameters, skips missing or incompatible values and reports the counts in the Action Log. Each drag is one undo step. Capture the result in an empty slot to keep it. The original slots stay intact.
 
-To control the fader externally, select two slots, click **Bind Controller** below the fader and move a MIDI CC control or a USB joystick axis. Move the control again to mix. Notes and buttons are ignored. The binding is saved per server and follows the selected pair. Use **Controller Bindings** to find **Remix Fader**, invert its range or remove it. Controller input affects the mix only while Remix Mode is open and the fader is enabled. A mouse drag takes priority over controller input.
+To control the fader externally, connect two slots, right-click the fader, choose **Bind Controller**, and move a MIDI CC control or a USB joystick axis. Move the control again to mix. Notes and buttons are ignored. The binding is saved per server and follows the selected pair. Use **Controller Bindings** to find **Remix Fader**, invert its range or remove it. Controller input affects the mix while the fader is enabled. A mouse drag takes priority over controller input.
 
 ### Undo and redo
 

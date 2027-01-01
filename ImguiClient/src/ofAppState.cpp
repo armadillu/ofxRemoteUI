@@ -56,7 +56,7 @@ void ofApp::blinkBoundParameters(bool midi) {
 }
 
 void ofApp::updateControllers(float dt) {
-	const bool remixEnabled = showRemix && hasRemixPair() && !remixDrag && canApplySlotValues();
+	const bool remixEnabled = hasRemixPair() && !remixDrag && canApplySlotValues();
 	if (!remixEnabled) {
 		pendingRemixPosition.reset();
 		if (controllers.learning && controllers.learning->remixFader) controllers.learning.reset();
@@ -302,6 +302,15 @@ bool ofApp::hasRemixPair() const {
 	if (remixLeft < 0 || remixRight < 0 || remixLeft == remixRight) return false;
 	const auto it = slotsByServer.find(slotServer());
 	return it != slotsByServer.end() && !it->second[remixLeft].params.empty() && !it->second[remixRight].params.empty();
+}
+
+void ofApp::assignRemixSlot(int slot, bool right) {
+	int &input = right ? remixRight : remixLeft;
+	int &other = right ? remixLeft : remixRight;
+	if (slot == input) return;
+	if (slot >= 0 && slot == other) std::swap(input, other);
+	else input = slot;
+	pendingRemixPosition.reset();
 }
 
 void ofApp::applyRemix() {

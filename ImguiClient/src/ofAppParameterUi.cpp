@@ -149,7 +149,22 @@ static void showSlotTooltip(const char *text) {
 	ImGui::SetTooltip("%s", text);
 }
 
-size_t ofApp::drawParameterPanel() {
+static constexpr char remixSlotPayload[] = "RUI_REMIX_SLOT";
+
+struct RemixSlotPayload {
+	ImGuiID server;
+	int slot;
+};
+
+static void dragRemixSlot(ImGuiID server, int slot) {
+	if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceNoPreviewTooltip | ImGuiDragDropFlags_PayloadAutoExpire)) {
+		const RemixSlotPayload payload{server, slot};
+		ImGui::SetDragDropPayload(remixSlotPayload, &payload, sizeof(payload));
+		ImGui::EndDragDropSource();
+	}
+}
+
+ofRectangle ofApp::drawParameterPanel() {
 	const ImGuiViewport *viewport = ImGui::GetMainViewport();
 	ImGui::SetNextWindowViewport(viewport->ID);
 	ImGui::SetNextWindowPos(viewport->WorkPos);
@@ -157,13 +172,27 @@ size_t ofApp::drawParameterPanel() {
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.f);
 	const bool windowVisible = ImGui::Begin("Parameters", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking);
 	ImGui::PopStyleVar();
-	if (!windowVisible) { ImGui::End(); return 0; }
-	// Presets and parameter filtering occupy the top bar.
+	if (!windowVisible) {
+		finishRemix();
+		ImGui::End();
+		return {};
+	}
 	const float topScale = parameterFontScale(rowHeight);
-	ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * topScale);
+	const float topFontSize = ImGui::GetStyle().FontSizeBase * topScale;
+	const float statsFontSize = topFontSize * .75f;
+	ImGui::PushFont(nullptr, topFontSize);
 	const float sectionGap = 10.f * topScale;
-	const float topSectionWidth = std::max(1.f, (ImGui::GetContentRegionAvail().x - sectionGap) * .5f);
-	const float topSectionHeight = ImGui::GetTextLineHeight() + ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.y + ImGui::GetStyle().WindowPadding.y * 2.f;
+	ImGui::PushFont(nullptr, statsFontSize);
+	const float statsWidth = std::ceil(ImGui::CalcTextSize("9999 params (9999 modified)").x + 2.f * ImGui::GetStyle().WindowPadding.x);
+	const float statsReadoutHeight = 2.f * ImGui::GetTextLineHeight();
+	ImGui::PopFont();
+	const float topSectionWidth = std::max(1.f, (ImGui::GetContentRegionAvail().x - statsWidth - 2.f * sectionGap) * .5f);
+	const float titleRowHeight = ImGui::GetTextLineHeightWithSpacing();
+	const float topSectionHeight = titleRowHeight +
+		std::max(ImGui::GetFrameHeight(), statsReadoutHeight) + 2.f * ImGui::GetStyle().WindowPadding.y;
+	const float topBodyHeight = topSectionHeight - titleRowHeight - ImGui::GetStyle().WindowPadding.y - 1.f;
+	const float topFramePaddingY = std::clamp((topBodyHeight - ImGui::GetTextLineHeight()) * .5f, 0.f, ImGui::GetStyle().FramePadding.y);
+	ImGui::PushStyleVarY(ImGuiStyleVar_FramePadding, topFramePaddingY);
 	ImGui::BeginChild("preset-controls", ImVec2(topSectionWidth, topSectionHeight), ImGuiChildFlags_AlwaysUseWindowPadding);
 	ImGui::TextUnformatted("Global Presets");
 	const float presetButtonWidths = ImGui::CalcTextSize("+").x + ImGui::CalcTextSize("-").x + 4.f * ImGui::GetStyle().FramePadding.x;
@@ -194,7 +223,7 @@ size_t ofApp::drawParameterPanel() {
 	if (!client.isReadyToSend()) ImGui::EndDisabled();
 	ImGui::EndChild();
 	ImGui::SameLine(0.f, sectionGap);
-	ImGui::BeginChild("group-filter-controls", ImVec2(0, topSectionHeight), ImGuiChildFlags_AlwaysUseWindowPadding);
+	ImGui::BeginChild("group-filter-controls", ImVec2(topSectionWidth, topSectionHeight), ImGuiChildFlags_AlwaysUseWindowPadding);
 	ImGui::TextUnformatted("Filter Parameters");
 	const auto &style = ImGui::GetStyle();
 	const float clearWidth = ImGui::CalcTextSize("Clear").x + style.FramePadding.x * 2.f;
@@ -210,6 +239,7 @@ size_t ofApp::drawParameterPanel() {
 	ImGui::SameLine();
 	if (ImGui::Button("Clear")) filterBuffer[0] = '\0';
 	ImGui::EndChild();
+	ImGui::PopStyleVar();
 	ImGui::PopFont();
 	if (highlightChangesSinceLoad && !changedSinceLoad.empty())
 		changedHighlightPulse = .5f + .5f * std::sin(ofGetElapsedTimef() * 2.f * 3.14159265f);
@@ -259,6 +289,44 @@ size_t ofApp::drawParameterPanel() {
 	}
 	const float footerScale = topScale;
 	ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * footerScale);
+	ImGui::SameLine(0.f, sectionGap);
+	ImGui::BeginChild("client-status", ImVec2(statsWidth, topSectionHeight), ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoScrollbar);
+	ImGui::TextUnformatted("Stats");
+	ImGui::SetItemTooltip("An orange dot means this is a fresh render of the window");
+	ImGui::SameLine(0.f, std::round(4.f * topScale));
+	const float dotSize = 2.f * std::max(2.f, std::round(2.5f * topScale));
+	const float titleHeight = ImGui::GetTextLineHeight();
+	const ImVec2 dotPosition = ImGui::GetCursorScreenPos();
+	ImGui::Dummy(ImVec2(dotSize, titleHeight));
+	const ofRectangle renderIndicator = ImGui::IsItemVisible()
+		? ofRectangle(dotPosition.x, dotPosition.y + (titleHeight - dotSize) * .5f, dotSize, dotSize)
+		: ofRectangle{};
+	ImGui::PushFont(nullptr, statsFontSize);
+	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ImGui::GetStyle().ItemSpacing.x, 0.f));
+	ImVec4 statusTextColor = ImGui::GetStyleColorVec4(ImGuiCol_Text);
+	statusTextColor.w *= .6f;
+	ImGui::PushStyleColor(ImGuiCol_Text, statusTextColor);
+	const std::string total = ofToString(paramCount) + " params";
+	const std::string modified = ofToString(changedSinceLoad.size()) + " modified";
+	const std::string counts = total + " (" + modified + ")";
+	const bool splitCounts = ImGui::CalcTextSize(counts.c_str()).x > ImGui::GetContentRegionAvail().x;
+	const float readoutHeight = ImGui::GetTextLineHeight() * (splitCounts ? 3.f : 2.f);
+	if (readoutHeight > topBodyHeight) {
+		ImGui::PopFont();
+		ImGui::PushFont(nullptr, statsFontSize * std::max(.5f, topBodyHeight / readoutHeight));
+	}
+	if (!splitCounts) {
+		ImGui::TextUnformatted(counts.c_str());
+	} else {
+		ImGui::TextUnformatted(total.c_str());
+		ImGui::TextUnformatted(modified.c_str());
+	}
+	ImGui::Text("fps: %.0f", ofGetFrameRate());
+	ImGui::PopStyleColor();
+	ImGui::PopStyleVar();
+	ImGui::PopFont();
+	ImGui::EndChild();
+
 	const float availableWidth = std::max(1.f, ImGui::GetContentRegionAvail().x - ImGui::GetStyle().WindowPadding.x * 2.f);
 	const float footerSpacing = ImGui::GetStyle().ItemSpacing.x;
 	auto footerButtonWidth = [](const char *label) { return ImGui::CalcTextSize(label).x + ImGui::GetStyle().FramePadding.x * 2.f; };
@@ -277,7 +345,7 @@ size_t ofApp::drawParameterPanel() {
 	}
 	const std::string pendingText = pendingPresetFiles.empty() ? "" : ofToString(pendingPresetFiles.size()) + " preset file(s) waiting for sync";
 	const auto neighbors = client.getNeighbors();
-	const std::string serverLabel = "Server([" + ofToString(neighbors.size()) + "):";
+	const std::string serverLabel = "Server(" + ofToString(neighbors.size()) + "):";
 	constexpr auto serverPlaceholder = "Select server";
 	std::string serverPreview = serverPlaceholder;
 	if (client.isReadyToSend()) {
@@ -310,13 +378,10 @@ size_t ofApp::drawParameterPanel() {
 	const float helpWidth = ImGui::CalcTextSize("(?)").x + ImGui::GetStyle().ItemInnerSpacing.x;
 	const float requiredWidth = controlsWidth + sectionGap + helpWidth + slotWidth;
 	const float controlsOffset = std::max(0.f, std::min((availableWidth - controlsWidth) * .5f, availableWidth - requiredWidth));
-	// Status labels sit in the corners and never add a row to the footer.
-	const float statusSize = std::round(ImGui::GetStyle().FontSizeBase * footerScale * .65f);
-	const float fpsWidth = ImGui::GetFont()->CalcTextSizeA(statusSize, 100000.f, 0.f, "fps: 999").x;
-	const float dotWidth = 2.f * std::max(2.f, std::round(2.5f * footerScale)) + std::round(4.f * footerScale);
-	const float fpsSpace = std::round(16.f * footerScale) + dotWidth + fpsWidth + footerSpacing - 2.f * ImGui::GetStyle().WindowPadding.x;
-	minimumWindowWidth = static_cast<int>(std::ceil(fpsSpace + requiredWidth + 4.f * ImGui::GetStyle().WindowPadding.x));
+	// Retain the footer's existing minimum-width allowance after moving the status text.
+	minimumWindowWidth = static_cast<int>(std::ceil(requiredWidth + 4.f * ImGui::GetStyle().WindowPadding.x));
 	const float rowStep = ImGui::GetFrameHeightWithSpacing() + std::round(6.f * footerScale);
+	const float slotTop = std::round((ImGui::GetFrameHeight() - cellSize) * .5f);
 	const float footerHeight = 2.f * ImGui::GetStyle().WindowPadding.y + rowStep + ImGui::GetFrameHeight();
 	ImGui::PopFont();
 
@@ -532,12 +597,14 @@ size_t ofApp::drawParameterPanel() {
 	ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * footerScale);
 	ImGui::BeginChild("bottom-controls", ImVec2(0, footerHeight), ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoScrollbar);
 	const ImVec2 origin = ImGui::GetCursorPos();
+	// Keep the wider layout measurements so the shorter fields leave space beside the slots.
+	constexpr float fieldWidthReduction = 20.f;
 	const float controlsX = origin.x + controlsOffset;
 	ImGui::SetCursorPosX(controlsX);
 	ImGui::AlignTextToFramePadding();
 	ImGui::TextUnformatted("Host:");
 	ImGui::SameLine();
-	ImGui::SetNextItemWidth(hostWidth);
+	ImGui::SetNextItemWidth(hostWidth - fieldWidthReduction);
 	ImGui::InputTextWithHint("##host", "Host / IP", hostBuffer, sizeof(hostBuffer));
 	ImGui::SameLine(0.f, footerSpacing + hostPortGap);
 	ImGui::AlignTextToFramePadding();
@@ -586,7 +653,7 @@ size_t ofApp::drawParameterPanel() {
 	ImGui::AlignTextToFramePadding();
 	ImGui::TextUnformatted(serverLabel.c_str());
 	ImGui::SameLine();
-	ImGui::SetNextItemWidth(serverDropdownWidth);
+	ImGui::SetNextItemWidth(serverDropdownWidth - fieldWidthReduction);
 	const bool serverDropdownOpen = ImGui::BeginCombo("##servers", serverPreview.c_str());
 		if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip)) {
 			ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
@@ -626,15 +693,18 @@ size_t ofApp::drawParameterPanel() {
 	if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip)) {
 		showSlotTooltip("Temporary Save Slots\nClick an empty slot to capture all current parameter values.\n"
 			"Click a numbered slot to restore it. Right-click to update it, copy its values or delete it.\n"
-			"Choose Remix Mode from the window menu to mix two filled slots.\n"
+			"Drag a numbered slot into a mixer input or right-click and choose Send to Mixer.\n"
 			"Seven slots per server IP and port. Saved automatically when you quit.");
 	}
-	ImGui::SetCursorPos(ImVec2(slotX, origin.y + std::round((ImGui::GetFrameHeight() - cellSize) * .5f)));
+	ImGui::SetCursorPos(ImVec2(slotX, origin.y + slotTop));
+	const ImVec2 slotsTop = ImGui::GetCursorScreenPos();
 	drawSlots(cellSize, slotGap, paramCount);
+	ImGui::SetCursorPos(ImVec2(slotX, origin.y + rowStep));
+	drawRemixMixer(slotsTop, cellSize, slotGap, slotWidth);
 	ImGui::EndChild();
 	ImGui::PopFont();
 	ImGui::End();
-	return paramCount;
+	return renderIndicator;
 }
 
 void ofApp::drawSlots(float cellSize, float gap, size_t paramCount) {
@@ -642,6 +712,7 @@ void ofApp::drawSlots(float cellSize, float gap, size_t paramCount) {
 	const bool ready = client.isReadyToSend() && receivedFullSync && !client.isSyncingParameters() && !presetReplyPending;
 	const bool canCapture = ready && paramCount > 0 && !remixDrag;
 	const auto server = slotServer();
+	const ImGuiID serverId = ImGui::GetID(server.c_str());
 	auto &slots = slotsByServer[server];
 	ImGui::PushID(server.c_str());
 	for (int i = 0; i < slotCount; ++i) {
@@ -650,20 +721,27 @@ void ofApp::drawSlots(float cellSize, float gap, size_t paramCount) {
 		ImGui::SetCursorPos(ImVec2(x, origin.y));
 		const bool filled = !slots[i].params.empty();
 		const bool enabled = filled ? ready && !continuousRefresh : canCapture;
+		const bool canDragToMixer = filled && !remixDrag;
 		const float fontSize = ImGui::GetStyle().FontSizeBase * parameterFontScale(rowHeight);
-		if (ofxRemoteUIImGuiStyle::drawSlotButton(filled ? ofToString(i + 1).c_str() : "##empty",
-			ImVec2(cellSize, cellSize), fontSize, filled, enabled)) useSlot(i);
+		const bool clicked = ofxRemoteUIImGuiStyle::drawSlotButton(filled ? ofToString(i + 1).c_str() : "##empty",
+			ImVec2(cellSize, cellSize), fontSize, filled, enabled || canDragToMixer);
+		if (canDragToMixer) dragRemixSlot(serverId, i);
+		if (clicked && enabled) useSlot(i);
 
 		// Local slot actions are available even when recall is disabled.
 		if (filled && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) && ImGui::IsMouseReleased(ImGuiMouseButton_Right))
 			ImGui::OpenPopup("slot-menu");
 		if (filled && ImGui::BeginPopup("slot-menu")) {
+			if (ImGui::MenuItem("Send to Mixer", nullptr, false, !remixDrag && remixLeft != i && remixRight != i))
+				assignRemixSlot(i, remixLeft >= 0);
 			if (ImGui::MenuItem("Copy all parameters as text")) ImGui::SetClipboardText(slots[i].clipboardText.c_str());
 			if (ImGui::MenuItem("Update slot with current state", nullptr, false, canCapture)) captureSlot(i);
 			ImGui::Separator();
 			if (ImGui::MenuItem("Delete slot")) {
-				if (remixLeft == i) remixLeft = -1;
-				if (remixRight == i) remixRight = -1;
+				if (remixLeft == i || remixRight == i) {
+					finishRemix();
+					assignRemixSlot(-1, remixRight == i);
+				}
 				slots[i] = {};
 				slotsDirty = true;
 			}
@@ -674,12 +752,110 @@ void ofApp::drawSlots(float cellSize, float gap, size_t paramCount) {
 			else if (filled && continuousRefresh) tooltip = "Turn off Non-Stop to load a slot";
 			else if (filled) tooltip = "Load slot " + ofToString(i + 1) + " (" + ofToString(slots[i].params.size()) + " parameters)";
 			else tooltip = "Capture all current values in slot " + ofToString(i + 1) + "\nSaved automatically on quit";
-			if (filled) tooltip += "\nRight-click to copy, update or delete";
+			if (canDragToMixer) tooltip += "\nDrag to a mixer slot";
+			if (filled) tooltip += "\nRight-click for slot actions";
 			showSlotTooltip(tooltip.c_str());
 		}
 		ImGui::PopID();
 	}
 	ImGui::PopID();
+}
+
+void ofApp::drawRemixMixer(ImVec2 slotsTop, float cellSize, float gap, float width) {
+	const auto server = slotServer();
+	const auto &slots = slotsByServer.at(server);
+	const ImGuiID serverId = ImGui::GetID(server.c_str());
+	const auto *payload = ImGui::GetDragDropPayload();
+	int draggedSlot = -1;
+	ImVec2 cableEnd = ImGui::GetIO().MousePos;
+	if (payload && payload->IsDataType(remixSlotPayload) && payload->DataSize == sizeof(RemixSlotPayload)) {
+		RemixSlotPayload source;
+		std::memcpy(&source, payload->Data, sizeof(source));
+		if (source.server == serverId && source.slot >= 0 && source.slot < slotCount && !slots[source.slot].params.empty())
+			draggedSlot = source.slot;
+	}
+
+	const ImVec2 origin = ImGui::GetCursorPos();
+	const float inputY = origin.y + std::round((ImGui::GetFrameHeight() - cellSize) * .5f);
+	const float fontSize = ImGui::GetStyle().FontSizeBase * parameterFontScale(rowHeight);
+	ImGui::PushID("remix-mixer");
+	const auto drawInput = [&](bool right, float x, int slot) {
+		ImGui::PushID(right);
+		ImGui::SetCursorPos(ImVec2(x, inputY));
+		const std::string label = slot < 0 ? "###input" : ofToString(slot + 1) + "###input";
+		ofxRemoteUIImGuiStyle::drawSlotButton(label.c_str(), ImVec2(cellSize, cellSize), fontSize, slot >= 0, !remixDrag);
+		const ImVec2 min = ImGui::GetItemRectMin(), max = ImGui::GetItemRectMax();
+		const ImVec2 input((min.x + max.x) * .5f, min.y);
+		if (!remixDrag && draggedSlot >= 0 && ImGui::BeginDragDropTarget()) {
+			if (const auto *drop = ImGui::AcceptDragDropPayload(remixSlotPayload,
+				ImGuiDragDropFlags_AcceptBeforeDelivery | ImGuiDragDropFlags_AcceptDrawAsHovered |
+				ImGuiDragDropFlags_AcceptNoDrawDefaultRect)) {
+				cableEnd = input;
+				if (drop->IsDelivery()) assignRemixSlot(draggedSlot, right);
+			}
+			ImGui::EndDragDropTarget();
+		}
+		if (slot >= 0 && !remixDrag && ImGui::BeginPopupContextItem("input-menu")) {
+			if (ImGui::MenuItem("Remove from Mixer")) assignRemixSlot(-1, right);
+			ImGui::EndPopup();
+		}
+		if (slot >= 0) ImGui::SetItemTooltip("Slot %d. Right-click to remove from mixer.", slot + 1);
+		else ImGui::SetItemTooltip("Drop a numbered slot here.");
+		ImGui::PopID();
+		return input;
+	};
+	const ImVec2 leftInput = drawInput(false, origin.x, remixLeft);
+	const ImVec2 rightInput = drawInput(true, origin.x + width - cellSize, remixRight);
+
+	const bool paired = hasRemixPair();
+	const bool enabled = paired && canApplySlotValues();
+	float percent = 100.f * remixPosition;
+	ImGui::SetCursorPos(ImVec2(origin.x + cellSize + gap, origin.y));
+	ImGui::SetNextItemWidth(width - 2.f * (cellSize + gap));
+	ImGui::BeginDisabled(!enabled);
+	ImVec4 grab = ImGui::GetStyleColorVec4(ImGuiCol_SliderGrab);
+	ImVec4 activeGrab = enabled ? ImGui::GetStyleColorVec4(ImGuiCol_SliderGrabActive) : grab;
+	grab.w *= enabled ? .55f : .35f;
+	activeGrab.w *= enabled ? .25f : .35f;
+	ImGui::PushStyleColor(ImGuiCol_SliderGrab, grab);
+	ImGui::PushStyleColor(ImGuiCol_SliderGrabActive, activeGrab);
+	const bool moved = ImGui::SliderFloat("##remix-fader", &percent, 0.f, 100.f, enabled ? "Remix %.1f%%" : "Mixer",
+		ImGuiSliderFlags_NoInput | ImGuiSliderFlags_NoRoundToFormat);
+	ImGui::PopStyleColor(2);
+	if (moved) remixPosition = percent / 100.f;
+	if (enabled && (moved || ImGui::IsItemActivated() || remixDrag)) updateRemix(!ImGui::IsItemActive());
+	else if (remixDrag) finishRemix();
+	if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled)) {
+		if (enabled) ImGui::SetTooltip("Crossfade between the left and right slots. Right-click to bind a controller.");
+		else if (!paired) ImGui::SetTooltip("Assign two different slots to the mixer.");
+		else if (continuousRefresh) ImGui::SetTooltip("Turn off Non-Stop to remix.");
+		else ImGui::SetTooltip("Connect and sync to remix.");
+	}
+	ImGui::EndDisabled();
+	if (ImGui::BeginPopupContextItem("remix-controller")) {
+		if (ImGui::MenuItem("Bind Controller", nullptr, false, enabled && !remixDrag)) {
+			controllers.beginLearn(ControllerBindings::remixTarget());
+			bindingPopupRequested = true;
+		}
+		ImGui::EndPopup();
+	}
+	ImGui::PopID();
+	const auto drawCable = [&](ImDrawList &draw, int slot, ImVec2 end, ImU32 color) {
+		const ImVec2 start(slotsTop.x + slot * (cellSize + gap) + cellSize * .5f, slotsTop.y + cellSize);
+		const float bend = std::max(cellSize * .5f, (end.y - start.y) * .65f);
+		const ImVec2 out(start.x, start.y + bend), in(end.x, end.y - bend);
+		const float thickness = cellSize * .12f;
+		draw.AddBezierCubic(start, out, in, end, ImGui::GetColorU32(ImGuiCol_WindowBg), thickness * 1.8f);
+		draw.AddBezierCubic(start, out, in, end, color, thickness);
+	};
+	auto &draw = *ImGui::GetWindowDrawList();
+	const ImU32 connectedColor = ImGui::GetColorU32(ImVec4(.6f, .6f, .6f, 1.f));
+	if (remixLeft >= 0) drawCable(draw, remixLeft, leftInput, connectedColor);
+	if (remixRight >= 0) drawCable(draw, remixRight, rightInput, connectedColor);
+	if (draggedSlot >= 0 && ImGui::IsMouseDown(ImGuiMouseButton_Left) && ImGui::IsMousePosValid(&cableEnd)) {
+		auto &foreground = *ImGui::GetForegroundDrawList(ImGui::GetWindowViewport());
+		drawCable(foreground, draggedSlot, cableEnd, ImGui::GetColorU32(ImGuiCol_CheckMark));
+	}
 }
 
 void ofApp::drawGroupHeader(const std::string &name, const RemoteUIParam &param,

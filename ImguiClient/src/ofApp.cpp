@@ -11,7 +11,6 @@
 
 #include <algorithm>
 #include <cctype>
-#include <cmath>
 #include <csignal>
 #include <cstring>
 #include <cstdint>
@@ -65,8 +64,8 @@ void ofApp::setup() {
 	ofSetFrameRate(0); // The client paces frames without openFrameworks' busy-waiting limiter.
 	lastActivity = std::chrono::steady_clock::now();
 	ofSetEscapeQuitsApp(false);
-	ofSetVerticalSync(false);
-	ofSetBackgroundAuto(true);
+	ofSetVerticalSync(true);
+	ofSetBackgroundAuto(false);
 	activeApp = this;
 	client.setVerbose(false);
 	client.setCallback(&ofApp::clientCallback);
@@ -116,7 +115,6 @@ void ofApp::setup() {
 			case NativeMacMenu::HighlightChanged: highlightChangesSinceLoad = !highlightChangesSinceLoad; savePreferences(); break;
 			case NativeMacMenu::ActivityPanel: showLogPanel = !showLogPanel; break;
 			case NativeMacMenu::ServerLogPanel: showServerLogPanel = !showServerLogPanel; break;
-			case NativeMacMenu::RemixPanel: showRemix = !showRemix; break;
 			case NativeMacMenu::PreferencesPanel: showSettings = !showSettings; break;
 			case NativeMacMenu::PlayAllTimelines: controlAllTimelines(TimelineTransport::Play); break;
 			case NativeMacMenu::PauseAllTimelines: controlAllTimelines(TimelineTransport::Pause); break;
@@ -201,13 +199,13 @@ void ofApp::update() {
 		historyEnabled && !undoStack.empty(), historyEnabled && !redoStack.empty());
 	const auto timelineMenu = timelineMenuState();
 	NativeMacMenu::updateTimeline(timelineMenu.canPlay, timelineMenu.canPause, timelineMenu.canRestart);
-	NativeMacMenu::updateSlots(recallableSlots(), showRemix);
+	NativeMacMenu::updateSlots(recallableSlots());
 	#endif
 	using Clock = std::chrono::steady_clock;
 	const auto now = Clock::now();
 	updateFloatTimelines(now);
 	if (timelinesDirty && now >= timelineSaveAfter) saveFloatTimelines();
-	const bool inactive = playingTimelines.empty() && now - lastActivity >= std::chrono::seconds(1);
+	const bool inactive = !showSettings && playingTimelines.empty() && now - lastActivity >= std::chrono::seconds(1);
 	const bool monitoringControllers = !controllers.bindings.empty() || controllers.learning.has_value();
 	const int targetRate = !inactive ? monitorFrameRate : std::min(monitorFrameRate, monitoringControllers ? 60 : 15);
 	const auto interval = std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(1.0 / targetRate));
@@ -309,7 +307,6 @@ void ofApp::drawMenuBar() {
 			ImGui::MenuItem("Action Log", nullptr, &showLogPanel);
 			ImGui::MenuItem("Server Log", nullptr, &showServerLogPanel);
 			if (ImGui::MenuItem("Controller Bindings", "Ctrl+B")) { showBindings = true; bindingServerFilter.clear(); focusBindings = true; }
-			ImGui::MenuItem("Remix Mode", nullptr, &showRemix);
 			ImGui::MenuItem("Settings", "Ctrl+,", &showSettings);
 			ImGui::EndMenu();
 		}
@@ -342,7 +339,7 @@ ofApp::ViewRenderMode ofApp::prepareViewRender() {
 	const bool recentlyActive = now - lastActivity < std::chrono::seconds(1);
 	// Active frames are already redrawn, so draw them straight to the window.
 	// The first inactive frame rebuilds the cache before it can be reused.
-	const bool renderDirectly = recentlyActive || detachedWindows || !playingTimelines.empty();
+	const bool renderDirectly = recentlyActive || showSettings || detachedWindows || !playingTimelines.empty();
 	if (!renderDirectly && (!cachedView.isAllocated() || cachedView.getWidth() != width || cachedView.getHeight() != height)) {
 		ofFboSettings settings;
 		settings.width = width;
@@ -403,7 +400,7 @@ void ofApp::draw() {
 	updateViewInteraction();
 	if (ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_DockingEnable) ImGui::DockSpaceOverViewport();
 	drawMenuBar();
-	const size_t paramCount = drawParameterPanel();
+	const ofRectangle renderIndicator = drawParameterPanel();
 	if (showMetricsWindow) ImGui::ShowMetricsWindow(&showMetricsWindow);
 	if (showImGuiDemo) ImGui::ShowDemoWindow(&showImGuiDemo);
 	if (showLogPanel) drawLogPanel();
@@ -425,33 +422,7 @@ void ofApp::draw() {
 		ImGui::End();
 	}
 	if (showBindings) drawBindingsPanel();
-	if (showRemix) drawRemixPanel();
-	else if (remixDrag) finishRemix();
 	if (timelineOpen) drawFloatTimeline();
-	ImGuiViewport *viewport = ImGui::GetMainViewport();
-	const float statusScale = parameterFontScale(rowHeight);
-	const float padding = std::round(16 * statusScale);
-	const float fontSize = std::max(1.f, std::round(ImGui::GetStyle().FontSizeBase * statusScale * .65f));
-	ImFont *font = ImGui::GetFont();
-	ImVec2 position(viewport->WorkPos.x + padding, viewport->WorkPos.y + viewport->WorkSize.y - padding - fontSize + 2.f);
-	ImGui::PushStyleVar(ImGuiStyleVar_Alpha, .3f);
-	if (client.isReadyToSend()) {
-		const std::string counts = ofToString(paramCount) + " params - " + ofToString(changedSinceLoad.size()) + " modified";
-		const float width = font->CalcTextSizeA(fontSize, 100000.f, 0.f, counts.c_str()).x;
-		const ImVec2 countPosition(std::round(viewport->WorkPos.x + viewport->WorkSize.x - padding - width), position.y);
-		ImGui::GetForegroundDrawList(viewport)->AddText(font, fontSize, countPosition, ImGui::GetColorU32(ImGuiCol_Text), counts.c_str());
-	}
-	string fps = "fps: " + ofToString(ofGetFrameRate(), 0);
-	const float dotRadius = std::max(2.f, std::round(2.5f * statusScale));
-
-	// ImGui uses logical viewport coordinates; openFrameworks may use Retina pixels.
-	const float windowScaleX = viewport->Size.x > 0.f ? ofGetWidth() / viewport->Size.x : 1.f;
-	const float windowScaleY = viewport->Size.y > 0.f ? ofGetHeight() / viewport->Size.y : 1.f;
-	const ImVec2 dotPosition((position.x + dotRadius - viewport->Pos.x) * windowScaleX,
-		(position.y + fontSize * .5f - viewport->Pos.y) * windowScaleY);
-	position.x += dotRadius * 2.f + std::round(4.f * statusScale);
-	ImGui::GetForegroundDrawList(viewport)->AddText(font, fontSize, position, ImGui::GetColorU32(ImGuiCol_Text), fps.c_str());
-	ImGui::PopStyleVar();
 
 	ImGui::PopFont();
 	gui.end();
@@ -473,15 +444,18 @@ void ofApp::draw() {
 		ofSetColor(255);
 		cachedView.draw(0, ofGetHeight(), ofGetWidth(), -ofGetHeight());
 	}
-	// Draw outside the cached FBO so the dot only appears on freshly rendered frames.
-	ofPushView();
-	ofSetupScreen();
-	ofPushStyle();
-	ofFill();
-	ofSetColor(255, 150, 0, 128);
-	ofDrawCircle(dotPosition.x, dotPosition.y, dotRadius * windowScaleX);
-	ofPopStyle();
-	ofPopView();
+	// Draw over the fresh frame so cached frames never contain the indicator.
+	const ImGuiViewport *viewport = ImGui::GetMainViewport();
+	if (renderIndicator.width > 0.f && viewport->Size.x > 0.f && viewport->Size.y > 0.f) {
+		const float scaleX = ofGetWidth() / viewport->Size.x;
+		const float scaleY = ofGetHeight() / viewport->Size.y;
+		const auto center = renderIndicator.getCenter();
+		//ofSetupScreen();
+		ofFill();
+		ofSetColor(255, 150, 0, 128);
+		ofDrawCircle((center.x - viewport->Pos.x) * scaleX, (center.y - viewport->Pos.y) * scaleY, renderIndicator.width * .5f * scaleX);
+		ofSetColor(255);
+	}
 }
 
 void ofApp::exit() {
