@@ -392,8 +392,6 @@ void ofApp::draw() {
 	const bool cacheFrame = mode == ViewRenderMode::RenderToCache;
 	if (cacheFrame) {
 		cachedView.begin();
-		const ofColor background = ofGetBackgroundColor();
-		ofClear(background.r, background.g, background.b, 255);
 	}
 	gui.begin(scrollWheelGain);
 	ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * parameterFontScale(rowHeight));
