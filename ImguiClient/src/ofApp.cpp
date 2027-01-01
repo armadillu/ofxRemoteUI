@@ -65,7 +65,7 @@ void ofApp::setup() {
 	lastActivity = std::chrono::steady_clock::now();
 	ofSetEscapeQuitsApp(false);
 	ofSetVerticalSync(true);
-	ofSetBackgroundAuto(false);
+	ofSetBackgroundAuto(true);
 	activeApp = this;
 	client.setVerbose(false);
 	client.setCallback(&ofApp::clientCallback);
@@ -450,7 +450,6 @@ void ofApp::draw() {
 		const float scaleX = ofGetWidth() / viewport->Size.x;
 		const float scaleY = ofGetHeight() / viewport->Size.y;
 		const auto center = renderIndicator.getCenter();
-		//ofSetupScreen();
 		ofFill();
 		ofSetColor(255, 150, 0, 128);
 		ofDrawCircle((center.x - viewport->Pos.x) * scaleX, (center.y - viewport->Pos.y) * scaleY, renderIndicator.width * .5f * scaleX);
