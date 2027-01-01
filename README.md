@@ -234,7 +234,17 @@ The bottom-right count shows how many parameter values differ from the first syn
 
 The seven cells above the count hold temporary snapshots in memory for each host and port. Click an empty cell to capture all current client values, including hidden parameters. Use **Sync** first if the server may have changed independently. Click a numbered cell to recall it. Right-click a numbered cell and choose **Copy all parameters as text** to copy its saved values without recalling them. The text works with **Paste Parameter Values**. Choose **Delete slot** to clear the cell. Turn off **Non-Stop** before recalling. The activity log reports how many changes were sent and how many entries were skipped because parameters disappeared or became incompatible.
 
+Right-click a numbered cell and choose **Update slot with current state** to replace its snapshot with all current client values, including hidden parameters. This keeps the slot selected in Remix Mode and updates the values used by the next fader move.
+
 Slots survive reconnects and disappear when the client quits. They contain parameter values only. Watches, bindings and server preset files are unaffected.
+
+### Remix Mode
+
+Open **Window → Remix Mode** on macOS or **Windows → Remix Mode** on Windows and Linux. Turn off **Non-Stop** and wait for sync to finish. Both dropdowns start empty. Pick two different filled temporary slots to enable the fader. Choosing the opposite slot swaps the pair. Selecting slots leaves the server untouched. Deleting a selected slot clears its selection, and reconnecting clears both selections.
+
+The fader mixes live values from the left slot at 0 to the right slot at 1. Floats, integers and RGBA channels interpolate linearly. Integers and color channels round to the nearest whole number. Strings, enums and booleans use the left value below 0.5 and the right value at or above 0.5. The client includes hidden parameters, skips missing or incompatible values and reports the counts in the Action Log. Each drag is one undo step. Capture the result in an empty slot to keep it. The original slots stay intact.
+
+To control the fader externally, select two slots, click **Bind Controller** below the fader and move a MIDI CC control or a USB joystick axis. Move the control again to mix. Notes and buttons are ignored. The binding is saved per server and follows the selected pair. Use **Controller Bindings** to find **Remix Fader**, invert its range or remove it. Controller input affects the mix only while Remix Mode is open and the fader is enabled. A mouse drag takes priority over controller input.
 
 ### Undo and redo
 

@@ -142,7 +142,6 @@ bool setup(Action handler) {
 		const auto number = std::to_string(i - LoadSlot1 + 1);
 		add(slots, ("Slot " + number).c_str(), static_cast<Command>(i), number.c_str());
 	}
-	updateSlots({});
     separator(remote);
     add(remote, "Copy Parameter Values", CopyValues, "c", true);
     add(remote, "Paste Parameter Values", PasteValues, "v", true);
@@ -157,6 +156,8 @@ bool setup(Action handler) {
 	add(hostWindowsMenu, "Action Log", ActivityPanel);
 	add(hostWindowsMenu, "Server Log", ServerLogPanel);
 	add(hostWindowsMenu, "Controller Bindings", BindingsPanel, "b");
+	add(hostWindowsMenu, "Remix Mode", RemixPanel);
+	updateSlots({}, false);
     id timeline = makeMenu("Timeline", 2, mainMenu);
     add(timeline, "Play All", PlayAllTimelines, "p", false, true);
     add(timeline, "Pause All", PauseAllTimelines, "u", false, true);
@@ -210,8 +211,9 @@ void updateTimeline(bool canPlay, bool canPause, bool canRestart) {
     send<void>(items[PauseAllTimelines], "setEnabled:", canPause);
     send<void>(items[RestartAllTimelines], "setEnabled:", canRestart);
 }
-void updateSlots(const std::array<bool, LoadSlot7 - LoadSlot1 + 1> &enabled) {
+void updateSlots(const std::array<bool, LoadSlot7 - LoadSlot1 + 1> &enabled, bool showRemix) {
 	if (!target) return;
+	send<void>(items[RemixPanel], "setState:", (long)(showRemix ? 1 : 0));
 	for (int i = LoadSlot1; i <= LoadSlot7; ++i)
 		send<void>(items[i], "setEnabled:", enabled[i - LoadSlot1]);
 }
@@ -229,6 +231,7 @@ void shutdown() {
     if (hostWindowsMenu) {
         for (int i = ActivityPanel; i <= ServerLogPanel; ++i) send<void>(hostWindowsMenu, "removeItem:", items[i]);
         send<void>(hostWindowsMenu, "removeItem:", items[BindingsPanel]);
+		send<void>(hostWindowsMenu, "removeItem:", items[RemixPanel]);
         hostWindowsMenu = nil;
     }
     if (roots[0]) {

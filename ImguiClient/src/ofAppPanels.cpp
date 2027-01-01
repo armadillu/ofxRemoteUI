@@ -113,6 +113,100 @@ void ofApp::drawSettingsPanel() {
 	ImGui::End();
 }
 
+void ofApp::drawRemixPanel() {
+	const auto &style = ImGui::GetStyle();
+	const float font = ImGui::GetFontSize();
+	const float gap = std::round(font * .6f);
+	const float comboWidth = std::ceil(std::max(ImGui::CalcTextSize("Select…").x, ImGui::CalcTextSize("Slot 7").x)
+		+ 2.f * style.FramePadding.x + ImGui::GetFrameHeight());
+	const float sides = 2.f * (style.WindowPadding.x + comboWidth + gap);
+	const float height = 2.f * (ImGui::GetFrameHeight() + style.WindowPadding.y) +
+		ImGui::GetTextLineHeightWithSpacing() + ImGui::GetFrameHeightWithSpacing();
+	ImGui::SetNextWindowSize(ImVec2(sides + 20.f * font, height), ImGuiCond_FirstUseEver);
+	ImGui::SetNextWindowSizeConstraints(ImVec2(sides + 9.f * font, height), ImVec2(FLT_MAX, height));
+	prepareSecondaryWindow();
+	if (!ImGui::Begin("Remix Mode", &showRemix, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking)) {
+		finishRemix();
+		ImGui::End();
+		return;
+	}
+
+	const auto &slots = slotsByServer[slotServer()];
+	const bool enoughSlots = std::count_if(slots.begin(), slots.end(),
+		[](const Snapshot &slot) { return !slot.params.empty(); }) >= 2;
+	const bool ready = canApplySlotValues();
+	auto drawSelector = [&](const char *id, int &selected, int &other) {
+		const std::string preview = selected < 0 ? "Select…" : "Slot " + ofToString(selected + 1);
+		ImGui::BeginDisabled(!enoughSlots || !ready || remixDrag.has_value());
+		ImGui::SetNextItemWidth(comboWidth);
+		if (ImGui::BeginCombo(id, preview.c_str())) {
+			for (int i = 0; i < slotCount; ++i) {
+				if (slots[i].params.empty()) continue;
+				const bool swap = i == other;
+				const std::string label = "Slot " + ofToString(i + 1);
+				if (ImGui::Selectable(label.c_str(), selected == i, swap && selected < 0 ? ImGuiSelectableFlags_Disabled : 0)) {
+					pendingRemixPosition.reset();
+					if (swap) std::swap(selected, other);
+					else selected = i;
+				}
+				if (swap && selected >= 0 && ImGui::IsItemHovered()) ImGui::SetTooltip("Swap the two slots");
+			}
+			ImGui::EndCombo();
+		}
+		ImGui::EndDisabled();
+	};
+
+	const ImVec2 top = ImGui::GetCursorScreenPos();
+	const float width = ImGui::GetContentRegionAvail().x;
+	ImGui::Dummy(ImVec2(0, ImGui::GetTextLineHeight()));
+	drawSelector("##left-slot", remixLeft, remixRight);
+	ImGui::SameLine(0.f, gap);
+	const bool selected = hasRemixPair();
+	const bool enabled = enoughSlots && selected && ready;
+	ImGui::BeginDisabled(!enabled);
+	ImGui::SetNextItemWidth(width - 2.f * (comboWidth + gap));
+	const bool moved = ImGui::SliderFloat("##remix", &remixPosition, 0.f, 1.f, "",
+		ImGuiSliderFlags_NoInput | ImGuiSliderFlags_NoRoundToFormat);
+	const auto start = ImGui::GetItemRectMin();
+	const auto end = ImGui::GetItemRectMax();
+	const float center = std::floor((start.x + end.x) * .5f) + .5f;
+	auto *draw = ImGui::GetWindowDrawList();
+	draw->AddLine(ImVec2(center, start.y + 4.f), ImVec2(center, end.y - 4.f), ImGui::GetColorU32(ImGuiCol_TextDisabled));
+	if (enabled && (moved || ImGui::IsItemActivated() || remixDrag)) updateRemix(!ImGui::IsItemActive());
+	else if (remixDrag) finishRemix();
+	ImGui::EndDisabled();
+	ImGui::SameLine(0.f, gap);
+	drawSelector("##right-slot", remixRight, remixLeft);
+
+	std::string caption;
+	if (!client.isReadyToSend() || !receivedFullSync) caption = "Connect and sync to remix";
+	else if (continuousRefresh) caption = "Turn off Non-Stop to remix";
+	else if (!enoughSlots) caption = "Capture at least two temporary slots";
+	else if (!selected) caption = "Select two different slots";
+	else if (!ready) caption = "Waiting for sync or edit to finish";
+	else {
+		caption = ofToString(remixPosition, 3);
+		const auto muted = ImGui::GetColorU32(ImGuiCol_TextDisabled);
+		draw->AddText(ImVec2(start.x, top.y), muted, "0");
+		draw->AddText(ImVec2(end.x - ImGui::CalcTextSize("1").x, top.y), muted, "1");
+	}
+	draw->AddText(ImVec2(top.x + (width - ImGui::CalcTextSize(caption.c_str()).x) * .5f, top.y),
+		ImGui::GetColorU32(enabled ? ImGuiCol_Text : ImGuiCol_TextDisabled), caption.c_str());
+
+	const char *bindLabel = "Bind Controller";
+	const float bindWidth = ImGui::CalcTextSize(bindLabel).x + 2.f * style.FramePadding.x;
+	ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (width - bindWidth) * .5f);
+	ImGui::BeginDisabled(!enabled || remixDrag.has_value());
+	if (ImGui::Button(bindLabel)) {
+		controllers.beginLearn(ControllerBindings::remixTarget());
+		bindingPopupRequested = true;
+	}
+	ImGui::EndDisabled();
+	if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip))
+		ImGui::SetTooltip("Bind a MIDI control or joystick axis. Active only while Remix Mode is open.");
+	ImGui::End();
+}
+
 void ofApp::drawBindingsPanel() {
 	ImGui::SetNextWindowSize(ImVec2(720, 300), ImGuiCond_FirstUseEver);
 	if (focusBindings) { ImGui::SetNextWindowFocus(); focusBindings = false; }
@@ -201,11 +295,12 @@ void ofApp::drawBindingsPanel() {
 			ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg0, ImGui::ColorConvertFloat4ToU32(activeRowColor));
 		}
 		ImGui::TableNextColumn();
-		if (client.isReadyToSend() && b.server == bindingServer() && client.paramExistsForName(b.param)) {
-			const auto param = client.getParamForName(b.param);
+		if (!b.target.remixFader && client.isReadyToSend() && b.server == bindingServer() && client.paramExistsForName(b.target.name)) {
+			const auto param = client.getParamForName(b.target.name);
 			if (param.a) ImGui::TableSetBgColor(ImGuiTableBgTarget_CellBg, IM_COL32(25 + param.r * 35 / 100, 25 + param.g * 35 / 100, 25 + param.b * 35 / 100, 255));
 		}
-		ImGui::TextUnformatted(b.param.c_str());
+		ImGui::TextUnformatted(b.target.name.c_str());
+		if (b.target.remixFader && ImGui::IsItemHovered()) ImGui::SetTooltip("Controls the fader in the Remix Mode window.");
 		ImGui::TableNextColumn();
 		const std::string controllerLabel = ControllerBindings::label(b);
 		ImGui::TextUnformatted(controllerLabel.c_str());

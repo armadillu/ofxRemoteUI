@@ -488,7 +488,7 @@ size_t ofApp::drawParameterPanel() {
 		bindingPopupActive = true;
 	}
 	if (bindingPopupActive) {
-		const bool listeningForBinding = !controllers.learning.empty();
+		const bool listeningForBinding = controllers.learning.has_value();
 		const ImVec4 popupBg = ImGui::GetStyle().Colors[ImGuiCol_PopupBg];
 		if (listeningForBinding) {
 			const float pulse = .5f + .5f * std::sin(ofGetElapsedTimef() * 2.f * 3.14159265f);
@@ -500,28 +500,30 @@ size_t ofApp::drawParameterPanel() {
 				popupBg.w));
 		}
 		if (ImGui::BeginPopupModal("Param <-> Controller Binding...", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-			if (controllers.learning.empty()) {
+			if (!controllers.learning) {
 				ImGui::CloseCurrentPopup();
 				bindingPopupActive = false;
 			} else {
-				ImGui::Text("Waiting for controller input to connect to: \"%s\"",controllers.learning.c_str());
+				ImGui::Text("Waiting for controller input to connect to: \"%s\"", controllers.learning->name.c_str());
 				ImGui::Dummy(ImVec2(0.f, ImGui::GetTextLineHeight() * .2f));
 				ImGui::Separator();
 				ImGui::Dummy(ImVec2(0.f, ImGui::GetTextLineHeight() * .2f));
-				ImGui::TextUnformatted("Move/Press any MIDI or joystick control\nto bind it to this parameter.");
+				if (controllers.learning->remixFader)
+					ImGui::TextUnformatted("Move a MIDI knob, fader or joystick axis\nto control the Remix fader.");
+				else ImGui::TextUnformatted("Move/Press any MIDI or joystick control\nto bind it to this parameter.");
 				ImGui::Dummy(ImVec2(0.f, ImGui::GetTextLineHeight() * .5f));
 				const float cancelWidth = ImGui::CalcTextSize("Cancel Bind").x + ImGui::GetStyle().FramePadding.x * 2.f;
 				ImGui::SetCursorPosX(std::max(ImGui::GetCursorPosX(), ImGui::GetWindowContentRegionMax().x - cancelWidth));
 				const bool cancelClicked = ImGui::Button("Cancel Bind");
 				if (cancelClicked || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
-					controllers.learning.clear();
+					controllers.learning.reset();
 					bindingPopupActive = false;
 					ImGui::CloseCurrentPopup();
 				}
 			}
 			ImGui::EndPopup();
 		} else {
-			controllers.learning.clear();
+			controllers.learning.reset();
 			bindingPopupActive = false;
 		}
 		if (listeningForBinding) ImGui::PopStyleColor();
@@ -623,8 +625,9 @@ size_t ofApp::drawParameterPanel() {
 	ImGui::TextDisabled("(?)");
 	if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip)) {
 		showSlotTooltip("Temporary Save Slots\nClick an empty slot to capture all current parameter values.\n"
-			"Click a numbered slot to restore it. Right-click to copy its values or delete it.\n"
-			"Each server has seven slots. They disappear when you quit.");
+			"Click a numbered slot to restore it. Right-click to update it, copy its values or delete it.\n"
+			"Choose Remix Mode from the window menu to mix two filled slots.\n"
+			"Seven slots per server IP and port. Saved automatically when you quit.");
 	}
 	ImGui::SetCursorPos(ImVec2(slotX, origin.y + std::round((ImGui::GetFrameHeight() - cellSize) * .5f)));
 	drawSlots(cellSize, slotGap, paramCount);
@@ -637,7 +640,8 @@ size_t ofApp::drawParameterPanel() {
 void ofApp::drawSlots(float cellSize, float gap, size_t paramCount) {
 	const ImVec2 origin = ImGui::GetCursorPos();
 	const bool ready = client.isReadyToSend() && receivedFullSync && !client.isSyncingParameters() && !presetReplyPending;
-	const auto server = bindingServer();
+	const bool canCapture = ready && paramCount > 0 && !remixDrag;
+	const auto server = slotServer();
 	auto &slots = slotsByServer[server];
 	ImGui::PushID(server.c_str());
 	for (int i = 0; i < slotCount; ++i) {
@@ -645,7 +649,7 @@ void ofApp::drawSlots(float cellSize, float gap, size_t paramCount) {
 		const float x = origin.x + i * (cellSize + gap);
 		ImGui::SetCursorPos(ImVec2(x, origin.y));
 		const bool filled = !slots[i].params.empty();
-		const bool enabled = ready && (filled ? !continuousRefresh : paramCount > 0);
+		const bool enabled = filled ? ready && !continuousRefresh : canCapture;
 		const float fontSize = ImGui::GetStyle().FontSizeBase * parameterFontScale(rowHeight);
 		if (ofxRemoteUIImGuiStyle::drawSlotButton(filled ? ofToString(i + 1).c_str() : "##empty",
 			ImVec2(cellSize, cellSize), fontSize, filled, enabled)) useSlot(i);
@@ -655,15 +659,22 @@ void ofApp::drawSlots(float cellSize, float gap, size_t paramCount) {
 			ImGui::OpenPopup("slot-menu");
 		if (filled && ImGui::BeginPopup("slot-menu")) {
 			if (ImGui::MenuItem("Copy all parameters as text")) ImGui::SetClipboardText(slots[i].clipboardText.c_str());
-			if (ImGui::MenuItem("Delete slot")) slots[i] = {};
+			if (ImGui::MenuItem("Update slot with current state", nullptr, false, canCapture)) captureSlot(i);
+			ImGui::Separator();
+			if (ImGui::MenuItem("Delete slot")) {
+				if (remixLeft == i) remixLeft = -1;
+				if (remixRight == i) remixRight = -1;
+				slots[i] = {};
+				slotsDirty = true;
+			}
 			ImGui::EndPopup();
 		} else if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled)) {
 			std::string tooltip;
 			if (!ready) tooltip = "Connect and sync to use temporary slots";
 			else if (filled && continuousRefresh) tooltip = "Turn off Non-Stop to load a slot";
 			else if (filled) tooltip = "Load slot " + ofToString(i + 1) + " (" + ofToString(slots[i].params.size()) + " parameters)";
-			else tooltip = "Capture all current values in slot " + ofToString(i + 1) + " until quit";
-			if (filled) tooltip += "\nRight-click to copy or delete";
+			else tooltip = "Capture all current values in slot " + ofToString(i + 1) + "\nSaved automatically on quit";
+			if (filled) tooltip += "\nRight-click to copy, update or delete";
 			showSlotTooltip(tooltip.c_str());
 		}
 		ImGui::PopID();
@@ -1042,7 +1053,8 @@ void ofApp::drawParameter(const std::string &name, const RemoteUIParam &p, const
 	const float labelHitWidth = showPreview ? std::max(1.f, previewLeft - labelPos.x - halfSpacing) : clippedLabelWidth;
 	const float clipRight = showPreview ? previewRight : labelPos.x + clippedLabelWidth + halfSpacing;
 	ImGui::PushClipRect(ImVec2(labelPos.x - halfSpacing, windowPos.y), ImVec2(clipRight, windowPos.y + windowSize.y), true);
-	const bool labelClicked = ImGui::Selectable("##parameter-label", controllers.learning == name || temporaryHighlight, 0,
+	const bool learning = controllers.learning && !controllers.learning->remixFader && controllers.learning->name == name;
+	const bool labelClicked = ImGui::Selectable("##parameter-label", learning || temporaryHighlight, 0,
 		ImVec2(labelHitWidth, lineHeight));
 	const bool labelHovered = ImGui::IsItemHovered();
 	const ImVec2 itemMin = ImGui::GetItemRectMin();
@@ -1113,7 +1125,7 @@ void ofApp::drawParameter(const std::string &name, const RemoteUIParam &p, const
 	ImGui::PopStyleVar();
 	const bool canBind = p.type == REMOTEUI_PARAM_BOOL || p.type == REMOTEUI_PARAM_FLOAT || p.type == REMOTEUI_PARAM_INT || p.type == REMOTEUI_PARAM_ENUM || p.type == REMOTEUI_PARAM_COLOR;
 	if (labelClicked && canBind) {
-		controllers.beginLearn(name);
+		controllers.beginLearn({name});
 		bindingPopupRequested = true;
 	}
 	if (temporaryHighlight) ImGui::PopStyleColor();

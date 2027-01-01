@@ -48,13 +48,33 @@ private:
 	int appliedMinimumWidth = 0;
 	struct Snapshot {
 		std::vector<std::pair<std::string, RemoteUIParam>> params;
+		std::unordered_map<std::string, size_t> byName;
 		std::string clipboardText;
 	};
 	static constexpr int slotCount = 7;
-	std::unordered_map<std::string, std::array<Snapshot, slotCount>> slotsByServer;
+	using Slots = std::array<Snapshot, slotCount>;
+	std::unordered_map<std::string, Slots> slotsByServer;
+	std::string slotServerIP;
+	bool slotsDirty = false;
+	bool slotStoreReadable = true;
+	std::string slotServer() const;
+	void loadSlots();
+	void saveSlots();
 	void drawSlots(float cellSize, float gap, size_t paramCount);
 	std::array<bool, slotCount> recallableSlots();
+	void captureSlot(int index);
 	void useSlot(int index);
+	bool canApplySlotValues();
+	bool hasRemixPair() const;
+	void drawRemixPanel();
+	void applyRemix();
+	void updateRemix(bool released);
+	void finishRemix();
+	bool showRemix = false;
+	int remixLeft = -1, remixRight = -1;
+	float remixPosition = 0.f;
+	std::optional<float> pendingRemixPosition;
+	double nextControllerRemixSend = 0;
 	void drawMenuBar();
 	void drawLogPanel();
 	void drawServerLogPanel();
@@ -105,6 +125,7 @@ private:
 	glm::vec2 timelineDragOrigin{};
 	std::vector<glm::dvec2> timelineDragKeyPositions;
 	double timelineDragValueMin = 0, timelineDragValueMax = 1;
+	void updateControllers(float dt);
 	void applyControllerInput(const std::string &name, const ControllerBindings::Input &event);
 	void blinkBoundParameters(bool midi);
 	void toggleAllGroups();
@@ -122,6 +143,13 @@ private:
 		RemoteUIParam before, after;
 	};
 	using Edit = std::vector<Change>;
+	struct RemixDrag {
+		std::vector<std::optional<Change>> changes;
+		size_t skipped = 0;
+		float sentPosition = -1.f;
+		double nextSend = 0;
+	};
+	std::optional<RemixDrag> remixDrag;
 	static constexpr size_t historyLimit = 64;
 	std::deque<Edit> undoStack, redoStack;
 	std::optional<Change> dragEdit;

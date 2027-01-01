@@ -11,11 +11,14 @@
 #include <cstring>
 #include <fstream>
 #include <iomanip>
+#include <limits>
 #include <sstream>
 #include <stdexcept>
 #include <unordered_map>
 
 using namespace ofAppImGuiHelpers;
+static constexpr double remixSendInterval = 1.0 / 60.0;
+
 std::string ofApp::bindingServer() const { return host + ":" + ofToString(port); }
 void ofApp::updateLocalHostAddress() {
 	std::string subnetMask;
@@ -46,9 +49,36 @@ void ofApp::blinkBoundParameters(bool midi) {
 	blinkingBoundParams.clear();
 	for (const auto &binding : controllers.bindings) {
 		const bool matchesKind = midi ? binding.kind.compare(0, 5, "MIDI ") == 0 : binding.kind.compare(0, 9, "Joystick ") == 0;
-		if (matchesKind && binding.server == bindingServer() && client.paramExistsForName(binding.param)) blinkingBoundParams.insert(binding.param);
+		if (matchesKind && binding.server == bindingServer() && !binding.target.remixFader && client.paramExistsForName(binding.target.name))
+			blinkingBoundParams.insert(binding.target.name);
 	}
 	boundBlinkUntil = blinkingBoundParams.empty() ? 0.f : ofGetElapsedTimef() + boundBlinkDurationSeconds();
+}
+
+void ofApp::updateControllers(float dt) {
+	const bool remixEnabled = showRemix && hasRemixPair() && !remixDrag && canApplySlotValues();
+	if (!remixEnabled) {
+		pendingRemixPosition.reset();
+		if (controllers.learning && controllers.learning->remixFader) controllers.learning.reset();
+	}
+	controllers.update(dt, bindingServer(), [&](const ControllerBindings::Target &target, const ControllerBindings::Input &event) {
+		if (!target.remixFader) applyControllerInput(target.name, event);
+		else if (remixEnabled && !event.button && std::isfinite(event.value)) pendingRemixPosition = ofClamp(event.value, 0.f, 1.f);
+	}, [&](const ControllerBindings::Target &target, const ControllerBindings::Input &event) {
+		if (target.remixFader) return remixEnabled && !event.button;
+		return client.isReadyToSend() && client.paramExistsForName(target.name) &&
+			(!event.button || client.getParamForName(target.name).type == REMOTEUI_PARAM_BOOL);
+	});
+
+	// A burst of controller samples needs only one pass over the full parameter list.
+	if (!pendingRemixPosition) return;
+	const double now = ImGui::GetTime();
+	if (now < nextControllerRemixSend) return;
+	remixPosition = *pendingRemixPosition;
+	pendingRemixPosition.reset();
+	nextControllerRemixSend = now + remixSendInterval;
+	applyRemix();
+	invalidateView();
 }
 
 void ofApp::applyControllerInput(const std::string &name, const ControllerBindings::Input &event) {
@@ -101,9 +131,13 @@ void ofApp::sendEditedParam(const std::string &name, const RemoteUIParam &param)
 	sendParameterValue(name, param);
 }
 
-bool ofApp::canReplay() {
+bool ofApp::canApplySlotValues() {
 	return client.isReadyToSend() && receivedFullSync && !client.isSyncingParameters() &&
 		!presetReplyPending && !continuousRefresh && !ImGui::GetIO().WantTextInput && !dragEdit;
+}
+
+bool ofApp::canReplay() {
+	return !remixDrag && canApplySlotValues();
 }
 
 static bool matchesHistoryValue(const RemoteUIParam &current, const RemoteUIParam &expected) {
@@ -165,30 +199,58 @@ void ofApp::applyHistoryEdit(bool redo, Edit edit) {
 	invalidateView();
 }
 
+std::string ofApp::slotServer() const {
+	return (slotServerIP.empty() ? host : slotServerIP) + ":" + ofToString(port);
+}
+
 std::array<bool, ofApp::slotCount> ofApp::recallableSlots() {
 	std::array<bool, slotCount> enabled{};
 	if (!canReplay()) return enabled;
-	const auto it = slotsByServer.find(bindingServer());
+	const auto it = slotsByServer.find(slotServer());
 	if (it != slotsByServer.end()) {
 		for (int i = 0; i < slotCount; ++i) enabled[i] = !it->second[i].params.empty();
 	}
 	return enabled;
 }
 
+static bool acceptsSlotValue(const RemoteUIParam &current, const RemoteUIParam &saved) {
+	if (current.type != saved.type) return false;
+	if (saved.type == REMOTEUI_PARAM_FLOAT)
+		return std::isfinite(saved.floatVal) && saved.floatVal >= current.minFloat && saved.floatVal <= current.maxFloat;
+	if (saved.type == REMOTEUI_PARAM_ENUM && saved.enumList != current.enumList) return false;
+	if (saved.type == REMOTEUI_PARAM_INT || saved.type == REMOTEUI_PARAM_ENUM)
+		return saved.intVal >= current.minInt && saved.intVal <= current.maxInt;
+	return saved.type != REMOTEUI_PARAM_SPACER;
+}
+
+void ofApp::captureSlot(int index) {
+	Snapshot snapshot;
+	for (const auto &name : client.getAllParamNamesList()) {
+		const auto param = client.getParamForName(name);
+		if (param.type == REMOTEUI_PARAM_SPACER) continue;
+		snapshot.byName.emplace(name, snapshot.params.size());
+		snapshot.params.emplace_back(name, param);
+	}
+	if (snapshot.params.empty()) return;
+	// Keep the clipboard representation in sync with the captured values.
+	snapshot.clipboardText = client.getValuesAsString();
+	auto &slot = slotsByServer[slotServer()][index];
+	const bool updating = !slot.params.empty();
+	if (index == remixLeft || index == remixRight) pendingRemixPosition.reset();
+	slot = std::move(snapshot);
+	slotsDirty = true;
+	appendLog("Slot " + ofToString(index + 1) + (updating ? " updated with " : " captured ") +
+		ofToString(slot.params.size()) + " parameters");
+}
+
 void ofApp::useSlot(int index) {
-	auto &slot = slotsByServer[bindingServer()][index];
-	const std::string label = "Slot " + ofToString(index + 1);
+	const auto &slot = slotsByServer[slotServer()][index];
 	if (slot.params.empty()) {
-		for (const auto &name : client.getAllParamNamesList()) {
-			const auto param = client.getParamForName(name);
-			if (param.type != REMOTEUI_PARAM_SPACER) slot.params.emplace_back(name, param);
-		}
-		// Use the same encoding as Copy Parameter Values while the captured values are current.
-		slot.clipboardText = client.getValuesAsString();
-		appendLog(label + " captured " + ofToString(slot.params.size()) + " parameters");
+		captureSlot(index);
 		return;
 	}
 
+	const std::string label = "Slot " + ofToString(index + 1);
 	diffParams.clear();
 	missingPresetParams.clear();
 	missingPresetWarningUntil = 0.f;
@@ -201,11 +263,7 @@ void ofApp::useSlot(int index) {
 		}
 		// Keep the current server's metadata and reject values it no longer accepts.
 		auto current = client.getParamForName(name);
-		if (current.type != saved.type ||
-			(saved.type == REMOTEUI_PARAM_FLOAT && (saved.floatVal < current.minFloat || saved.floatVal > current.maxFloat)) ||
-			((saved.type == REMOTEUI_PARAM_INT || saved.type == REMOTEUI_PARAM_ENUM) &&
-				(saved.intVal < current.minInt || saved.intVal > current.maxInt)) ||
-			(saved.type == REMOTEUI_PARAM_ENUM && saved.enumList != current.enumList)) {
+		if (!acceptsSlotValue(current, saved)) {
 			++skipped;
 			continue;
 		}
@@ -223,6 +281,87 @@ void ofApp::useSlot(int index) {
 	diffHighlightUntil = diffParams.empty() ? 0.f : ofGetElapsedTimef() + presetDiffHighlightDurationSeconds();
 	appendLog(label + " sent " + ofToString(edit.size()) + " changes, skipped " + ofToString(skipped));
 	recordEdit(std::move(edit));
+}
+
+static void mixParameter(RemoteUIParam &target, const RemoteUIParam &a, const RemoteUIParam &b, double t) {
+	const auto mix = [t](double left, double right) { return left * (1.0 - t) + right * t; };
+	switch (target.type) {
+		case REMOTEUI_PARAM_FLOAT: target.floatVal = static_cast<float>(mix(a.floatVal, b.floatVal)); break;
+		case REMOTEUI_PARAM_INT: target.intVal = static_cast<int>(std::round(mix(a.intVal, b.intVal))); break;
+		case REMOTEUI_PARAM_COLOR:
+			target.redVal = std::round(mix(a.redVal, b.redVal));
+			target.greenVal = std::round(mix(a.greenVal, b.greenVal));
+			target.blueVal = std::round(mix(a.blueVal, b.blueVal));
+			target.alphaVal = std::round(mix(a.alphaVal, b.alphaVal));
+			break;
+		default: copyParameterValue(target, t < .5 ? a : b); break;
+	}
+}
+
+bool ofApp::hasRemixPair() const {
+	if (remixLeft < 0 || remixRight < 0 || remixLeft == remixRight) return false;
+	const auto it = slotsByServer.find(slotServer());
+	return it != slotsByServer.end() && !it->second[remixLeft].params.empty() && !it->second[remixRight].params.empty();
+}
+
+void ofApp::applyRemix() {
+	const auto &slots = slotsByServer.at(slotServer());
+	const auto &left = slots[remixLeft].params;
+	const auto &right = slots[remixRight];
+	size_t skipped = left.size() + right.params.size();
+	for (size_t i = 0; i < left.size(); ++i) {
+		const auto &[name, a] = left[i];
+		const auto match = right.byName.find(name);
+		if (match == right.byName.end()) continue;
+		--skipped; // The same name in both slots counts once.
+		if (!client.paramExistsForName(name)) continue;
+		const auto &b = right.params[match->second].second;
+		const auto before = client.getParamForName(name);
+		if (!acceptsSlotValue(before, a) || !acceptsSlotValue(before, b)) continue;
+		--skipped;
+		auto after = before;
+		mixParameter(after, a, b, remixPosition);
+		if (sameParameterValue(before, after)) continue;
+		if (remixDrag) {
+			auto &change = remixDrag->changes[i];
+			if (!change) change = Change{name, before, after};
+			else change->after = after;
+		}
+		stopTimeline(name);
+		sendParameterValue(name, after);
+		diffParams.erase(name);
+	}
+	if (remixDrag) remixDrag->skipped = skipped;
+}
+
+void ofApp::updateRemix(bool released) {
+	if (!remixDrag) {
+		pendingRemixPosition.reset();
+		remixDrag.emplace();
+		remixDrag->changes.resize(slotsByServer.at(slotServer())[remixLeft].params.size());
+	}
+	auto &drag = *remixDrag;
+	const double now = ImGui::GetTime();
+	if (remixPosition != drag.sentPosition && (released || now >= drag.nextSend)) {
+		drag.sentPosition = remixPosition;
+		drag.nextSend = now + remixSendInterval;
+		applyRemix();
+	}
+	if (released) finishRemix();
+}
+
+void ofApp::finishRemix() {
+	if (!remixDrag) return;
+	Edit edit;
+	for (auto &change : remixDrag->changes) {
+		if (change && !sameParameterValue(change->before, change->after))
+			edit.push_back(std::move(*change));
+	}
+	appendLog("Remix slot " + ofToString(remixLeft + 1) + " → " + ofToString(remixRight + 1) + " at " +
+		ofToString(remixDrag->sentPosition, 3) + " changed " + ofToString(edit.size()) +
+		" parameters, skipped " + ofToString(remixDrag->skipped));
+	recordEdit(std::move(edit));
+	remixDrag.reset();
 }
 
 void ofApp::beginRemoteEdit(const std::string &group) {
@@ -560,7 +699,7 @@ ofJson readTimelineJson(const std::string &path) {
 	return json;
 }
 
-void writeTimelineJson(const std::string &path, const ofJson &json) {
+void writeJsonAtomically(const std::string &path, const ofJson &json) {
 	const auto temporary = path + "." + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".tmp";
 	try {
 		std::ofstream stream(temporary);
@@ -574,6 +713,121 @@ void writeTimelineJson(const std::string &path, const ofJson &json) {
 		throw;
 	}
 }
+
+constexpr char slotFile[] = "temporary-slots.json";
+
+ofJson encodeSlotValue(const std::string &name, const RemoteUIParam &p) {
+	ofJson entry = {{"name", name}};
+	switch (p.type) {
+		case REMOTEUI_PARAM_FLOAT:
+			if (!std::isfinite(p.floatVal)) throw std::runtime_error("Non-finite value for " + name);
+			entry["float"] = p.floatVal;
+			break;
+		case REMOTEUI_PARAM_INT: entry["int"] = p.intVal; break;
+		case REMOTEUI_PARAM_BOOL: entry["bool"] = p.boolVal; break;
+		case REMOTEUI_PARAM_STRING: entry["string"] = p.stringVal; break;
+		case REMOTEUI_PARAM_ENUM:
+			entry["enum"] = p.intVal;
+			entry["labels"] = p.enumList;
+			break;
+		case REMOTEUI_PARAM_COLOR: entry["rgba"] = {p.redVal, p.greenVal, p.blueVal, p.alphaVal}; break;
+		default: throw std::runtime_error("Unsupported slot parameter " + name);
+	}
+	return entry;
+}
+
+RemoteUIParam decodeSlotValue(const ofJson &entry) {
+	RemoteUIParam p;
+	if (entry.contains("float")) {
+		p.type = REMOTEUI_PARAM_FLOAT;
+		p.floatVal = entry.at("float").get<float>();
+		if (!std::isfinite(p.floatVal)) throw std::runtime_error("Invalid slot float");
+	} else if (entry.contains("int") || entry.contains("enum")) {
+		const bool isEnum = entry.contains("enum");
+		const auto &value = entry.at(isEnum ? "enum" : "int");
+		if (!value.is_number_integer() || value < std::numeric_limits<int>::min() || value > std::numeric_limits<int>::max())
+			throw std::runtime_error("Invalid slot integer");
+		p.type = isEnum ? REMOTEUI_PARAM_ENUM : REMOTEUI_PARAM_INT;
+		p.intVal = value.get<int>();
+		if (isEnum) p.enumList = entry.at("labels").get<std::vector<std::string>>();
+	} else if (entry.contains("bool")) {
+		p.type = REMOTEUI_PARAM_BOOL;
+		p.boolVal = entry.at("bool").get<bool>();
+	} else if (entry.contains("string")) {
+		p.type = REMOTEUI_PARAM_STRING;
+		p.stringVal = entry.at("string").get<std::string>();
+	} else if (entry.contains("rgba")) {
+		const auto &rgba = entry.at("rgba");
+		if (!rgba.is_array() || rgba.size() != 4) throw std::runtime_error("Invalid slot color");
+		for (const auto &channel : rgba)
+			if (!channel.is_number_integer() || channel < 0 || channel > 255) throw std::runtime_error("Invalid slot color channel");
+		p.type = REMOTEUI_PARAM_COLOR;
+		p.redVal = rgba[0].get<unsigned char>();
+		p.greenVal = rgba[1].get<unsigned char>();
+		p.blueVal = rgba[2].get<unsigned char>();
+		p.alphaVal = rgba[3].get<unsigned char>();
+	} else throw std::runtime_error("Unknown slot parameter type");
+	return p;
+}
+}
+
+void ofApp::loadSlots() {
+	const auto path = ClientPaths::existingSettingsFile(slotFile);
+	if (!ofFile::doesFileExist(path, false)) return;
+	try {
+		std::ifstream stream(path);
+		const auto json = ofJson::parse(stream);
+		if (json.at("version") != 1 || !json.at("servers").is_object()) throw std::runtime_error("Unsupported slot file");
+		decltype(slotsByServer) loaded;
+		for (const auto &[server, cells] : json.at("servers").items()) {
+			if (!cells.is_array() || cells.size() != slotCount) throw std::runtime_error("Invalid slot list for " + server);
+			auto &slots = loaded[server];
+			for (int i = 0; i < slotCount; ++i) {
+				const auto &cell = cells[i];
+				if (cell.is_null()) continue;
+				const auto &values = cell.at("params");
+				if (!values.is_array() || values.empty()) throw std::runtime_error("Invalid snapshot for " + server);
+				auto &slot = slots[i];
+				slot.clipboardText = cell.at("clipboardText").get<std::string>();
+				for (const auto &entry : values) {
+					const auto name = entry.at("name").get<std::string>();
+					if (!slot.byName.emplace(name, slot.params.size()).second) throw std::runtime_error("Duplicate parameter " + name);
+					slot.params.emplace_back(name, decodeSlotValue(entry));
+				}
+			}
+		}
+		slotsByServer = std::move(loaded);
+		ofLogNotice("ofxRemoteUIClient") << "Loaded slots for " << slotsByServer.size() << " servers from " << path;
+	} catch (const std::exception &error) {
+		slotStoreReadable = false;
+		ofLogError("ofxRemoteUIClient") << "Could not read " << path << ". Leaving it untouched. " << error.what();
+		appendLog("Could not load " + path + ". Slot saving disabled to protect the file.");
+	}
+}
+
+void ofApp::saveSlots() {
+	if (!slotsDirty || !slotStoreReadable) return;
+	const auto path = ClientPaths::settingsFile(slotFile);
+	try {
+		ofJson servers = ofJson::object();
+		for (const auto &[server, slots] : slotsByServer) {
+			if (std::none_of(slots.begin(), slots.end(), [](const Snapshot &slot) { return !slot.params.empty(); })) continue;
+			ofJson cells(slotCount, nullptr);
+			for (int i = 0; i < slotCount; ++i) {
+				const auto &slot = slots[i];
+				if (slot.params.empty()) continue;
+				ofJson values = ofJson::array();
+				for (const auto &[name, value] : slot.params) values.push_back(encodeSlotValue(name, value));
+				cells[i] = {{"params", std::move(values)}, {"clipboardText", slot.clipboardText}};
+			}
+			servers[server] = std::move(cells);
+		}
+		writeJsonAtomically(path, {{"version", 1}, {"servers", std::move(servers)}});
+		slotsDirty = false;
+		ofLogNotice("ofxRemoteUIClient") << "Saved temporary slots to " << path;
+	} catch (const std::exception &error) {
+		ofLogError("ofxRemoteUIClient") << "Could not save " << path << ": " << error.what();
+	}
 }
 
 void ofApp::openFloatTimeline(const std::string &name) {
@@ -772,7 +1026,7 @@ void ofApp::saveFloatTimelines() {
 		for (const auto &[server, timelines] : floatTimelines)
 			for (const auto &[name, timeline] : timelines)
 				servers[server][name] = encodeTimeline(timeline);
-		writeTimelineJson(ClientPaths::settingsFile(timelineFile), {{"version", timelineFormatVersion}, {"servers", std::move(servers)}});
+		writeJsonAtomically(ClientPaths::settingsFile(timelineFile), {{"version", timelineFormatVersion}, {"servers", std::move(servers)}});
 		timelinesDirty = false;
 		timelineFileError.clear();
 	} catch (const std::exception &error) {
@@ -804,7 +1058,7 @@ void ofApp::exportFloatTimeline(const FloatTimeline &timeline) {
 	auto file = ofSystemSaveDialog("float-timeline.json", "Export Float Timeline");
 	if (!file.bSuccess) return;
 	try {
-		writeTimelineJson(file.getPath(), {{"version", timelineFormatVersion}, {"timeline", encodeTimeline(timeline)}});
+		writeJsonAtomically(file.getPath(), {{"version", timelineFormatVersion}, {"timeline", encodeTimeline(timeline)}});
 		appendLog("Exported float timeline for " + timelineParameter);
 	} catch (const std::exception &error) {
 		timelineOperationError = "Could not export timeline. " + std::string(error.what());

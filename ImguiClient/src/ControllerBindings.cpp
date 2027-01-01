@@ -68,8 +68,8 @@ void ControllerBindings::newMidiMessage(ofxMidiMessage &m) {
     }
 
 
-void ControllerBindings::beginLearn(const std::string &param) {
-    learning = param;
+void ControllerBindings::beginLearn(Target target) {
+	learning = std::move(target);
     for (auto &[id, state] : joysticks) state.axisBaseline.clear();
 }
 
@@ -84,7 +84,7 @@ void ControllerBindings::readJoystick(int id, const std::string &device, std::sp
     }
     if (state.axes.size() != axes.size()) state.axes.assign(axes.begin(), axes.end());
     if (state.buttons.size() != buttons.size()) state.buttons.assign(buttons.begin(), buttons.end());
-    const bool isLearning = !learning.empty();
+	const bool isLearning = learning.has_value();
     if (isLearning && state.axisBaseline.size() != axes.size()) {
         state.axisBaseline.assign(axes.begin(), axes.end());
     }
@@ -155,6 +155,19 @@ void ControllerBindings::pollJoysticks(std::vector<Input> &events) {
 }
 
 
+static ControllerBindings::Target bindingTarget(const ofJson &item) {
+	if (item.value("remixFader", false)) return ControllerBindings::remixTarget();
+	return {item.at("param").get<std::string>()};
+}
+
+static ofJson bindingJson(const ControllerBindings::Binding &binding) {
+	ofJson item = {{"server", binding.server}, {"param", binding.target.name}, {"device", binding.device},
+		{"kind", binding.kind}, {"channel", binding.channel}, {"control", binding.control}, {"invertRange", binding.invertRange}};
+	// A server can also have a real parameter named "Remix Fader".
+	if (binding.target.remixFader) item["remixFader"] = true;
+	return item;
+}
+
 bool ControllerBindings::importFile(const std::string &path, std::string &error) {
         std::vector<Binding> imported;
         try {
@@ -163,13 +176,13 @@ bool ControllerBindings::importFile(const std::string &path, std::string &error)
             for (const auto &item : json) {
                 Binding binding;
                 binding.server = item.value("server", std::string());
-                binding.param = item.at("param").get<std::string>();
+				binding.target = bindingTarget(item);
                 binding.device = item.at("device").get<std::string>();
                 binding.kind = item.at("kind").get<std::string>();
                 binding.channel = item.value("channel", 0);
                 binding.control = item.at("control").get<int>();
                 binding.invertRange = item.value("invertRange", false);
-                if (binding.param.empty() || binding.device.empty() || binding.kind.empty()) throw std::runtime_error("Binding is missing required fields");
+				if (binding.target.name.empty() || binding.device.empty() || binding.kind.empty()) throw std::runtime_error("Binding is missing required fields");
                 imported.push_back(std::move(binding));
             }
         } catch (const std::exception &e) {
@@ -185,7 +198,7 @@ bool ControllerBindings::importFile(const std::string &path, std::string &error)
 bool ControllerBindings::matchesFilters(const Binding &binding, const std::string &serverFilter, const std::string &paramFilter) {
         if (!serverFilter.empty() && binding.server != serverFilter) return false;
         if (paramFilter.empty()) return true;
-        std::string name = binding.param;
+		std::string name = binding.target.name;
         std::string filter = paramFilter;
         const auto lowercase = [](std::string &value) {
             std::transform(value.begin(), value.end(), value.begin(), [](unsigned char c) { return (char)std::tolower(c); });
@@ -200,7 +213,7 @@ bool ControllerBindings::exportFile(const std::string &path, const std::string &
         ofJson json = ofJson::array();
         for (const auto &binding : bindings) {
             if (!matchesFilters(binding, serverFilter, paramFilter)) continue;
-            json.push_back({{"server", binding.server}, {"param", binding.param}, {"device", binding.device}, {"kind", binding.kind}, {"channel", binding.channel}, {"control", binding.control}, {"invertRange", binding.invertRange}});
+			json.push_back(bindingJson(binding));
         }
         exportedCount = json.size();
         std::ofstream output(path, std::ios::binary);
@@ -211,7 +224,8 @@ bool ControllerBindings::exportFile(const std::string &path, const std::string &
     }
 
 
-void ControllerBindings::update(float dt, const std::string &server, std::function<void(const std::string &, const Input &)> handler, std::function<bool(const std::string &, const Input &)> canBind) {
+void ControllerBindings::update(float dt, const std::string &server, std::function<void(const Target &, const Input &)> handler,
+	std::function<bool(const Target &, const Input &)> canBind) {
         refreshTimer += dt;
         activationHighlightTime = std::max(0.f, activationHighlightTime - dt);
         if (refreshTimer >= 3.f) { refreshTimer = 0; refreshMidi(); }
@@ -219,20 +233,20 @@ void ControllerBindings::update(float dt, const std::string &server, std::functi
         { std::lock_guard<std::mutex> lock(mutex); events.swap(pending); }
         pollJoysticks(events);
         for (const auto &event : events) {
-            if (!learning.empty()) {
+			if (learning) {
                 if (event.button && event.value == 0) continue;
-                if (!canBind(learning, event)) continue;
+				if (!canBind(*learning, event)) continue;
                 auto match = [&](const Binding &b) { return b.server == server && b.device == event.device && b.kind == event.kind && b.channel == event.channel && b.control == event.control; };
                 bindings.erase(std::remove_if(bindings.begin(), bindings.end(), match), bindings.end());
-                bindings.push_back({server, learning, event.device, event.kind, event.channel, event.control});
-                learning.clear(); save(); continue;
+				bindings.push_back({server, *learning, event.device, event.kind, event.channel, event.control});
+				learning.reset(); save(); continue;
             }
             for (const auto &b : bindings) if (b.server == server && b.device == event.device && b.kind == event.kind && b.channel == event.channel && b.control == event.control) {
                 recentlyActivated = b;
                 activationHighlightTime = .45f;
                 Input mappedEvent = event;
                 if (!event.button && b.invertRange) mappedEvent.value = 1.f - mappedEvent.value;
-                handler(b.param, mappedEvent);
+				handler(b.target, mappedEvent);
             }
         }
     }
@@ -273,7 +287,7 @@ void ControllerBindings::refreshMidi() {
 
 void ControllerBindings::save() const {
         ofJson json = ofJson::array();
-        for (const auto &b : bindings) json.push_back({{"server", b.server}, {"param", b.param}, {"device", b.device}, {"kind", b.kind}, {"channel", b.channel}, {"control", b.control}, {"invertRange", b.invertRange}});
+		for (const auto &b : bindings) json.push_back(bindingJson(b));
         ofSavePrettyJson(ClientPaths::settingsFile("controller-bindings.json"), json);
     }
 
@@ -283,7 +297,9 @@ void ControllerBindings::load() {
         if (!ofFile::doesFileExist(path)) return;
         try {
             auto json = ofLoadJson(path);
-            for (const auto &j : json) bindings.push_back({j.at("server").get<std::string>(), j.at("param").get<std::string>(), j.at("device").get<std::string>(), j.at("kind").get<std::string>(), j.at("channel").get<int>(), j.at("control").get<int>(), j.value("invertRange", false)});
+			for (const auto &j : json) bindings.push_back({j.at("server").get<std::string>(), bindingTarget(j),
+				j.at("device").get<std::string>(), j.at("kind").get<std::string>(), j.at("channel").get<int>(),
+				j.at("control").get<int>(), j.value("invertRange", false)});
         } catch (const std::exception &e) { ofLogWarning("ControllerBindings") << "Could not load bindings: " << e.what(); }
     }
 
@@ -292,7 +308,7 @@ void ControllerBindings::load() {
 bool ControllerBindings::wasRecentlyActivated(const Binding &binding) const {
     return activationHighlightTime > 0.f
         && recentlyActivated.server == binding.server
-        && recentlyActivated.param == binding.param
+		&& recentlyActivated.target == binding.target
         && recentlyActivated.device == binding.device
         && recentlyActivated.kind == binding.kind
         && recentlyActivated.channel == binding.channel

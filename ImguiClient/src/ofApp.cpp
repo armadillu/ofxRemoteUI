@@ -73,6 +73,7 @@ void ofApp::setup() {
 	updateLocalHostAddress();
 	loadPreferences();
 	loadCollapsedGroups();
+	loadSlots();
 	loadFloatTimelines();
 	if (!gui.setup()) {
 		status = "ImGui GLFW/OpenGL initialization failed";
@@ -115,6 +116,7 @@ void ofApp::setup() {
 			case NativeMacMenu::HighlightChanged: highlightChangesSinceLoad = !highlightChangesSinceLoad; savePreferences(); break;
 			case NativeMacMenu::ActivityPanel: showLogPanel = !showLogPanel; break;
 			case NativeMacMenu::ServerLogPanel: showServerLogPanel = !showServerLogPanel; break;
+			case NativeMacMenu::RemixPanel: showRemix = !showRemix; break;
 			case NativeMacMenu::PreferencesPanel: showSettings = !showSettings; break;
 			case NativeMacMenu::PlayAllTimelines: controlAllTimelines(TimelineTransport::Play); break;
 			case NativeMacMenu::PauseAllTimelines: controlAllTimelines(TimelineTransport::Pause); break;
@@ -192,23 +194,21 @@ void ofApp::update() {
 	if (diffHighlightUntil > 0.0f && ofGetElapsedTimef() >= diffHighlightUntil) { diffParams.clear(); diffHighlightUntil = 0.0f; invalidateView(); }
 	if (missingPresetWarningUntil > 0.f && ofGetElapsedTimef() >= missingPresetWarningUntil) { missingPresetParams.clear(); missingPresetWarningUntil = 0.f; invalidateView(); }
 	if (boundBlinkUntil > 0.0f && ofGetElapsedTimef() >= boundBlinkUntil) { blinkingBoundParams.clear(); boundBlinkUntil = 0.0f; invalidateView(); }
-	controllers.update(dt, bindingServer(), [this](const std::string &name, const ControllerBindings::Input &event) { applyControllerInput(name, event); }, [this](const std::string &name, const ControllerBindings::Input &event) {
-		return client.isReadyToSend() && client.paramExistsForName(name) && (!event.button || client.getParamForName(name).type == REMOTEUI_PARAM_BOOL);
-	});
+	updateControllers(dt);
 	#ifdef TARGET_OSX
 	const bool historyEnabled = canReplay();
 	NativeMacMenu::update(client.isReadyToSend(), showLogPanel, showServerLogPanel, showSettings, showBindings, highlightChangesSinceLoad,
 		historyEnabled && !undoStack.empty(), historyEnabled && !redoStack.empty());
 	const auto timelineMenu = timelineMenuState();
 	NativeMacMenu::updateTimeline(timelineMenu.canPlay, timelineMenu.canPause, timelineMenu.canRestart);
-	NativeMacMenu::updateSlots(recallableSlots());
+	NativeMacMenu::updateSlots(recallableSlots(), showRemix);
 	#endif
 	using Clock = std::chrono::steady_clock;
 	const auto now = Clock::now();
 	updateFloatTimelines(now);
 	if (timelinesDirty && now >= timelineSaveAfter) saveFloatTimelines();
 	const bool inactive = playingTimelines.empty() && now - lastActivity >= std::chrono::seconds(1);
-	const bool monitoringControllers = !controllers.bindings.empty() || !controllers.learning.empty();
+	const bool monitoringControllers = !controllers.bindings.empty() || controllers.learning.has_value();
 	const int targetRate = !inactive ? monitorFrameRate : std::min(monitorFrameRate, monitoringControllers ? 60 : 15);
 	const auto interval = std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(1.0 / targetRate));
 	if (targetRate != pacedFrameRate || frameDeadline.time_since_epoch().count() == 0 || now > frameDeadline + interval) {
@@ -309,6 +309,7 @@ void ofApp::drawMenuBar() {
 			ImGui::MenuItem("Action Log", nullptr, &showLogPanel);
 			ImGui::MenuItem("Server Log", nullptr, &showServerLogPanel);
 			if (ImGui::MenuItem("Controller Bindings", "Ctrl+B")) { showBindings = true; bindingServerFilter.clear(); focusBindings = true; }
+			ImGui::MenuItem("Remix Mode", nullptr, &showRemix);
 			ImGui::MenuItem("Settings", "Ctrl+,", &showSettings);
 			ImGui::EndMenu();
 		}
@@ -352,7 +353,7 @@ ofApp::ViewRenderMode ofApp::prepareViewRender() {
 		cachedView.allocate(settings);
 		viewDirty = true;
 	}
-	const bool animated = viewHasWatchedParams || !groupToggleTimes.empty() || !controllers.learning.empty() ||
+	const bool animated = viewHasWatchedParams || !groupToggleTimes.empty() || controllers.learning ||
 		!diffParams.empty() || !missingPresetParams.empty() || !blinkingBoundParams.empty() ||
 		(highlightChangesSinceLoad && !changedSinceLoad.empty());
 	// Periodic frames keep tooltips, caret blinking and other ImGui timers alive.
@@ -424,6 +425,8 @@ void ofApp::draw() {
 		ImGui::End();
 	}
 	if (showBindings) drawBindingsPanel();
+	if (showRemix) drawRemixPanel();
+	else if (remixDrag) finishRemix();
 	if (timelineOpen) drawFloatTimeline();
 	ImGuiViewport *viewport = ImGui::GetMainViewport();
 	const float statusScale = parameterFontScale(rowHeight);
@@ -483,6 +486,7 @@ void ofApp::draw() {
 
 void ofApp::exit() {
 	timelineDrag = TimelineDrag::None;
+	saveSlots();
 	saveFloatTimelines();
 	controllers.shutdown();
 	#ifdef TARGET_OSX
@@ -510,6 +514,8 @@ void ofApp::onClientEvent(const RemoteUIClientCallBackArg &arg) {
 	line << (arg.host.empty() ? host : arg.host) << ":" << port << " ";
 	switch (arg.action) {
 		case SERVER_CONNECTED:
+			// Use the OSC peer's IP so hostnames and direct IP connections share slots.
+			slotServerIP = arg.host;
 			lastConnectedHost = host;
 			lastConnectedPort = port;
 			status = "Connected";
@@ -594,6 +600,7 @@ void ofApp::appendLog(const std::string &line) {
 
 void ofApp::connectTo(const std::string &newHost, int newPort) {
 	client.disconnect();
+	slotServerIP.clear();
 	serverLogLines.push_back(ofGetTimestampString("%H:%M:%S") + " >> ## CLIENT CONNECTING ###################");
 	host = newHost;
 	port = ofClamp(newPort, 1000, 65534);
@@ -627,9 +634,13 @@ void ofApp::clearConnectionView() {
 	undoStack.clear();
 	redoStack.clear();
 	dragEdit.reset();
+	remixDrag.reset();
+	remixLeft = remixRight = -1;
+	remixPosition = 0.f;
+	pendingRemixPosition.reset();
 	activeMouseSlider.clear();
 	relativeSliderTracking = false;
-	controllers.learning.clear();
+	controllers.learning.reset();
 	receivedFullSync = false;
 	lastSyncCount = 0;
 	lastSyncTime = -1.0f;
