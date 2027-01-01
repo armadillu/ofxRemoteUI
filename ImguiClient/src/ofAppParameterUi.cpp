@@ -1076,7 +1076,7 @@ void ofApp::drawParameter(const std::string &name, const RemoteUIParam &p, const
 	ImDrawList *drawList = ImGui::GetWindowDrawList();
 	// Clip glyphs on the CPU so each label can share a draw command with the surrounding rows.
 	if (labelTextRight > textLeft) {
-		const ImVec4 textClip(textLeft, windowPos.y, labelTextRight, windowPos.y + windowSize.y);
+		const ImVec4 textClip(labelPos.x - halfSpacing, windowPos.y, labelTextRight, windowPos.y + windowSize.y);
 		drawList->AddText(nullptr, 0.f, ImVec2(textLeft, textY), ImGui::GetColorU32(ImGuiCol_Text),
 			name.c_str(), name.c_str() + name.size(), 0.f, &textClip);
 	}
