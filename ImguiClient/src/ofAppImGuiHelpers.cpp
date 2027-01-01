@@ -3,7 +3,6 @@
 #include "ClientStyle.h"
 #include "imgui.h"
 #include <algorithm>
-#include <cmath>
 
 namespace ofAppImGuiHelpers {
 
@@ -50,10 +49,6 @@ bool copyParameterValue(RemoteUIParam &target, const RemoteUIParam &source) {
 
 float parameterFontScale(float rowHeight) {
 	return rowHeight > 0.f ? std::max(10.f, rowHeight - 2.f) / ClientStyle::baseFontSize : 1.f;
-}
-
-bool framedCheckbox(const char *label, bool *value) {
-	return ImGui::Checkbox(label, value);
 }
 
 void prepareSecondaryWindow() {

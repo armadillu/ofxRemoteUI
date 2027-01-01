@@ -8,7 +8,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstring>
 #include <fstream>
 #include <iomanip>
 #include <limits>
@@ -20,10 +19,6 @@ using namespace ofAppImGuiHelpers;
 static constexpr double remixSendInterval = 1.0 / 60.0;
 
 std::string ofApp::bindingServer() const { return host + ":" + ofToString(port); }
-void ofApp::updateLocalHostAddress() {
-	std::string subnetMask;
-	localHostAddress = client.getMyIP("", subnetMask);
-}
 
 void ofApp::toggleAllGroups() {
 	if (!client.isReadyToSend()) return;
@@ -439,14 +434,14 @@ void ofApp::applyClipboardValues(const std::string &values, bool highlightChange
 	if (highlightChanges) diffHighlightUntil = diffParams.empty() ? 0.f : ofGetElapsedTimef() + presetDiffHighlightDurationSeconds();
 	else appendLog("Applied values from clipboard");
 }
-void ofApp::selectNeighbor(const Neighbor &n) { host = n.IP; port = n.port; connectTo(host, port); }
-bool ofApp::isLocalHost(const std::string &ip) const {
+
+bool ofApp::isLocalHost(const std::string &ip) {
 	if (ip == "localhost" || ip == "::1" || ip.compare(0, 4, "127.") == 0) return true;
+	std::string subnetMask;
+	const auto localHostAddress = client.getMyIP("", subnetMask);
 	return !localHostAddress.empty() && ip == localHostAddress;
 }
-void ofApp::setAlwaysOnTop(bool enabled) {
-	gui.setFloating(enabled);
-}
+
 void ofApp::applyWindowOpacity() {
 	if (auto window = ofGetWindowPtr()) {
 		if (auto *glfwWindow = static_cast<GLFWwindow *>(window->getWindowContext())) glfwSetWindowOpacity(glfwWindow, windowOpacity);
@@ -613,8 +608,6 @@ void ofApp::loadPreferences() {
 		}
 	}
 	if (host.empty()) host = "127.0.0.1";
-	std::strncpy(hostBuffer, host.c_str(), sizeof(hostBuffer) - 1);
-	setAlwaysOnTop(alwaysOnTop);
 }
 
 void ofApp::dragEvent(ofDragInfo dragInfo) {

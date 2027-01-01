@@ -134,7 +134,6 @@ private:
 	void captureChangeBaseline();
 	void updateChangedParameter(const std::string &name);
 	std::string bindingServer() const;
-	void updateLocalHostAddress();
 	void drawParameter(const std::string &name, const RemoteUIParam &p, const FloatTimeline *timeline);
 	void drawGroupHeader(const std::string &name, const RemoteUIParam &param, std::unordered_set<std::string> &collapsedGroups);
 	void connectTo(const std::string &host, int port);
@@ -178,17 +177,14 @@ private:
 	void applyPreset(const std::string &name);
 	void applyGroupPreset(const std::string &name, const std::string &group);
 	void applyClipboardValues(const std::string &values, bool highlightChanges = false);
-	void selectNeighbor(const Neighbor &neighbor);
-	void setAlwaysOnTop(bool enabled);
 	void applyWindowOpacity();
-	bool isLocalHost(const std::string &host) const;
+	bool isLocalHost(const std::string &ip);
 
 	ofxRemoteUIClient client;
 	ofxRemoteUIClient_ImGui gui;
 	ControllerBindings controllers;
 
 	std::string host = "127.0.0.1";
-	std::string localHostAddress;
 	int port = OFXREMOTEUI_PORT;
 	int portBuffer = OFXREMOTEUI_PORT;
 	std::string lastConnectedHost;
@@ -201,7 +197,6 @@ private:
 	char bindingSearchBuffer[256] = "";
 	char presetNameBuffer[128] = "";
 	char groupPresetNameBuffer[128] = "";
-	char clipboardBuffer[64 * 1024] = "";
 
 	bool autoConnectToNewServers = false;
 	bool onlyAutoConnectToLocalHost = true;
@@ -228,11 +223,8 @@ private:
 	bool autoScrollLog = true;
 	float scrollWheelGain = 1.f;
 	bool receivedFullSync = false;
-	std::size_t lastSyncCount = 0;
-	float lastSyncTime = -1.0f;
 	std::string selectedPreset;
 	std::string status = "Disconnected";
-	std::string lastPresetWarning;
 	std::vector<std::string> logLines;
 	std::vector<std::string> serverLogLines;
 	std::vector<std::string> pendingPresetFiles;
@@ -256,9 +248,7 @@ private:
 	std::chrono::steady_clock::time_point frameDeadline{};
 	std::chrono::steady_clock::time_point lastActivity{};
 	int pacedFrameRate = 0;
-	float lastLag = -1.0f;
 	bool presetReplyPending = false;
-	bool autoSavePreferences = true;
 	float rowHeight = 20.7f;
 	float columnBaseWidth = 300.0f;
 	float windowOpacity = 1.f;

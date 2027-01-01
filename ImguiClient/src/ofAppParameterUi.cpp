@@ -5,7 +5,6 @@
 #include "ofAppImGuiHelpers.h"
 
 #include <algorithm>
-#include <cctype>
 #include <cmath>
 #include <cstring>
 #include <ctime>
@@ -16,13 +15,11 @@ using namespace ofAppImGuiHelpers;
 
 static void drawTimelineSparkline(ImDrawList &draw, const FloatTimeline &curve, ImVec2 min, ImVec2 max,
 	double position, bool playing, bool hovered, bool held, bool focused) {
-	const float height = max.y - min.y;
 	const float iconWidth = ImGui::GetTextLineHeight() * .96f;
-    const float rounding = ImGui::GetStyle().FrameRounding; //std::min(5.f, height * .35f);
+	const float rounding = ImGui::GetStyle().FrameRounding;
 	const auto background = held ? ImGuiCol_ButtonActive : ImGuiCol_ButtonHovered;
 	const ImU32 fill = hovered || held || focused ? ImGui::GetColorU32(background) : ImGui::GetColorU32(ImVec4(0.f, 0.f, 0.f, .22f));
 	draw.AddRectFilled(min, max, fill, rounding);
-	//draw.AddRect(min, max, IM_COL32(0, 0, 0, 51), rounding);
 
 	const ImU32 iconColor = ImGui::GetColorU32(ImGuiCol_Text);
 	const float iconX = min.x + iconWidth * .5f, iconY = (min.y + max.y) * .5f;
@@ -334,15 +331,6 @@ ofRectangle ofApp::drawParameterPanel() {
 	const float portWidth = std::floor(60.f * footerScale);
 	const float hostPortGap = 10.f * footerScale;
 	const bool syncingParams = client.isReadyToSend() && (client.isSyncingParameters() || !receivedFullSync);
-	std::string syncProgressText;
-	if (syncingParams) {
-		const int total = client.getSyncTotalCount();
-		if (client.isSyncingParameters() && total >= 0) {
-			syncProgressText = "Receiving parameters: " + std::to_string(client.getSyncReceivedCount()) + "/" + std::to_string(total);
-		} else {
-			syncProgressText = "Waiting for parameter sync";
-		}
-	}
 	const std::string pendingText = pendingPresetFiles.empty() ? "" : ofToString(pendingPresetFiles.size()) + " preset file(s) waiting for sync";
 	const auto neighbors = client.getNeighbors();
 	const std::string serverLabel = "Server(" + ofToString(neighbors.size()) + "):";
@@ -668,7 +656,7 @@ ofRectangle ofApp::drawParameterPanel() {
 			label += " @ " + neighbor.IP + ":" + ofToString(neighbor.port);
 			const bool selected = client.isReadyToSend() && neighbor.IP == host && neighbor.port == port;
 			ImGui::PushID(static_cast<int>(i));
-			if (ImGui::Selectable(label.c_str(), selected) && !selected) selectNeighbor(neighbor);
+			if (ImGui::Selectable(label.c_str(), selected) && !selected) connectTo(neighbor.IP, neighbor.port);
 			ImGui::PopID();
 		}
 		ImGui::EndCombo();
@@ -684,7 +672,7 @@ ofRectangle ofApp::drawParameterPanel() {
 		ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
 		ImGui::SetTooltip("Pulls the Current Param values from the server");
 	}
-	ImGui::SameLine(0.f, syncContinuousGap); framedCheckbox("Non-Stop", &continuousRefresh);
+	ImGui::SameLine(0.f, syncContinuousGap); ImGui::Checkbox("Non-Stop", &continuousRefresh);
 
 	const float slotX = origin.x + availableWidth - slotWidth;
 	ImGui::SetCursorPos(ImVec2(slotX - helpWidth, origin.y));

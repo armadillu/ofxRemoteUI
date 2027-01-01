@@ -8,7 +8,7 @@
 #   The location of your root openFrameworks installation
 #       (default) OF_ROOT = ../../.. 
 ################################################################################
-OF_ROOT = ../../OpenFrameworks
+OF_ROOT = ../../..
 
 ################################################################################
 # APP VERSION
@@ -57,11 +57,7 @@ OF_ROOT = ../../OpenFrameworks
 #
 #   Note: Leave a leading space when adding list items with the += operator
 ################################################################################
-PROJECT_EXTERNAL_SOURCE_PATHS = ../../ExternalAddons/ofxRemoteUI/ImguiClient/src ../../ExternalAddons/ofxRemoteUI/libs/imgui
-
-# The openFrameworks Makefile needs one external root for its object rules.
-override ALL_OF_PROJECT_SOURCE_PATHS := $(shell find $(PROJECT_EXTERNAL_SOURCE_PATHS) -type d)
-override PROJECT_EXTERNAL_SOURCE_PATHS := ../../ExternalAddons/ofxRemoteUI
+PROJECT_EXTERNAL_SOURCE_PATHS = ../libs/imgui
 
 ################################################################################
 # PROJECT EXCLUSIONS
@@ -85,7 +81,7 @@ override PROJECT_EXTERNAL_SOURCE_PATHS := ../../ExternalAddons/ofxRemoteUI
 #
 #   Note: Leave a leading space when adding list items with the += operator
 ################################################################################
-PROJECT_EXCLUSIONS = ./src%
+PROJECT_EXCLUSIONS =
 
 ################################################################################
 # PROJECT LINKER FLAGS
@@ -184,7 +180,7 @@ PROJECT_DEFINES =
 # export MAC_OS_CPP_VER = -std=c++23
 
 # Refresh the embedded revision before make checks source dependencies.
-REMOTEUI_COMMIT_SCRIPT := $(firstword $(wildcard update-build-commit.sh ../../ExternalAddons/ofxRemoteUI/ImguiClient/update-build-commit.sh))
+REMOTEUI_COMMIT_SCRIPT := $(wildcard update-build-commit.sh)
 ifneq ($(REMOTEUI_COMMIT_SCRIPT),)
 $(shell sh "$(REMOTEUI_COMMIT_SCRIPT)")
 endif

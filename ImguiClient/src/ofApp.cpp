@@ -2,20 +2,15 @@
 #include "ofApp.h"
 #include "ofAppImGuiHelpers.h"
 #include "imgui.h"
-#include "ofxXmlSettings.h"
 #include "NativeMacMenu.h"
 #include "NativeMacFileOpen.h"
-#include "ClientPaths.h"
 
 #include <GLFW/glfw3.h>
 
 #include <algorithm>
-#include <cctype>
 #include <csignal>
 #include <cstring>
 #include <cstdint>
-#include <fstream>
-#include <sstream>
 #include <thread>
 
 namespace {
@@ -46,8 +41,6 @@ int refreshRateForWindow(GLFWwindow *window) {
 	}
 	return rate;
 }
-
-
 }
 
 void ofApp::setup() {
@@ -69,7 +62,6 @@ void ofApp::setup() {
 	activeApp = this;
 	client.setVerbose(false);
 	client.setCallback(&ofApp::clientCallback);
-	updateLocalHostAddress();
 	loadPreferences();
 	loadCollapsedGroups();
 	loadSlots();
@@ -81,7 +73,7 @@ void ofApp::setup() {
 	}
 	applyWindowColor(windowColor);
 	applyWindowOpacity();
-	setAlwaysOnTop(alwaysOnTop);
+	gui.setFloating(alwaysOnTop);
 	controllers.setup();
 	#ifdef TARGET_OSX
 	NativeMacMenu::setup([this](NativeMacMenu::Command command) {
@@ -119,7 +111,6 @@ void ofApp::setup() {
 			case NativeMacMenu::PlayAllTimelines: controlAllTimelines(TimelineTransport::Play); break;
 			case NativeMacMenu::PauseAllTimelines: controlAllTimelines(TimelineTransport::Pause); break;
 			case NativeMacMenu::RestartAllTimelines: controlAllTimelines(TimelineTransport::Restart); break;
-			case NativeMacMenu::AboutPanel: break;
 			case NativeMacMenu::BindingsPanel:
 				showBindings = !showBindings;
 				if (showBindings) { bindingServerFilter.clear(); focusBindings = true; }
@@ -481,30 +472,30 @@ void ofApp::onClientEvent(const RemoteUIClientCallBackArg &arg) {
 		if (serverLogLines.size() > 300) serverLogLines.erase(serverLogLines.begin(), serverLogLines.begin() + 50);
 		return;
 	}
-	std::ostringstream line;
-	line << (arg.host.empty() ? host : arg.host) << ":" << port << " ";
+	std::string message;
 	switch (arg.action) {
 		case SERVER_CONNECTED:
 			// Use the OSC peer's IP so hostnames and direct IP connections share slots.
 			slotServerIP = arg.host;
-			lastConnectedHost = host;
-			lastConnectedPort = port;
+			if (lastConnectedHost != host || lastConnectedPort != port) {
+				lastConnectedHost = host;
+				lastConnectedPort = port;
+				savePreferences();
+			}
 			status = "Connected";
-			line << "Connected";
+			message = status;
 			break;
 		case SERVER_DISCONNECTED:
 			clearConnectionView();
 			status = "Disconnected";
-			line << "Disconnected";
+			message = status;
 			break;
-		case SERVER_SENT_FULL_PARAMS_UPDATE:
+		case SERVER_SENT_FULL_PARAMS_UPDATE: {
 			if (!receivedFullSync) captureChangeBaseline();
 			receivedFullSync = true;
-			lastSyncCount = client.getAllParamNamesList().size();
-			lastSyncTime = ofGetElapsedTimef();
-			line << "Parameter list synchronized (" << lastSyncCount << " parameters)";
-			ofLogNotice("ofxRemoteUIClient") << "Full sync from " << host << ":" << port << ": " << lastSyncCount << " entries";
-			status = lastSyncCount == 0 ? "Connected · sync completed with zero parameters" : "Connected";
+			const auto syncCount = client.getAllParamNamesList().size();
+			ofLogNotice("ofxRemoteUIClient") << "Full sync from " << host << ":" << port << ": " << syncCount << " entries";
+			status = syncCount == 0 ? "Connected · sync completed with zero parameters" : "Connected";
 			if (presetReplyPending) {
 				diffParams.clear();
 				Edit edit;
@@ -520,53 +511,64 @@ void ofApp::onClientEvent(const RemoteUIClientCallBackArg &arg) {
 				diffHighlightUntil = ofGetElapsedTimef() + presetDiffHighlightDurationSeconds();
 				presetReplyPending = false;
 			}
-			break;
-		case SERVER_PRESETS_LIST_UPDATED: line << "Preset list updated"; break;
+			return;
+		}
+		case SERVER_PRESETS_LIST_UPDATED:
+		case NEIGHBORS_UPDATED:
+			return;
 		case SERVER_REPORTS_MISSING_PARAMS_IN_PRESET:
 			missingPresetParams.clear();
 			missingPresetParams.insert(arg.paramList.begin(), arg.paramList.end());
 			missingPresetWarningUntil = ofGetElapsedTimef() + 5.f;
-			lastPresetWarning = arg.msg + " is missing " + ofToString(arg.paramList.size()) + " parameter(s)";
-			line << lastPresetWarning;
+			message = arg.msg + " is missing " + ofToString(arg.paramList.size()) + " parameter(s)";
 			break;
-		case SERVER_SAVED_PRESET: selectedPreset = arg.msg; line << "Saved preset: " << arg.msg; break;
-		case SERVER_DELETED_PRESET: if (selectedPreset == arg.msg) selectedPreset.clear(); line << "Deleted preset: " << arg.msg; break;
-		case SERVER_DID_SET_PRESET: line << "Loaded preset: " << arg.msg; break;
-		case SERVER_SAVED_GROUP_PRESET: groupPresetSelection[arg.group] = arg.msg; line << "Saved " << arg.group << " preset: " << arg.msg; break;
+		case SERVER_SAVED_PRESET:
+			selectedPreset = arg.msg;
+			message = "Saved preset: " + arg.msg;
+			break;
+		case SERVER_DELETED_PRESET:
+			if (selectedPreset == arg.msg) selectedPreset.clear();
+			message = "Deleted preset: " + arg.msg;
+			break;
+		case SERVER_DID_SET_PRESET: message = "Loaded preset: " + arg.msg; break;
+		case SERVER_SAVED_GROUP_PRESET:
+			groupPresetSelection[arg.group] = arg.msg;
+			message = "Saved " + arg.group + " preset: " + arg.msg;
+			break;
 		case SERVER_DELETED_GROUP_PRESET:
 			if (groupPresetSelection[arg.group] == arg.msg) groupPresetSelection[arg.group].clear();
-			line << "Deleted " << arg.group << " preset: " << arg.msg; break;
-		case SERVER_DID_SET_GROUP_PRESET: line << "Loaded " << arg.group << " preset: " << arg.msg; break;
+			message = "Deleted " + arg.group + " preset: " + arg.msg;
+			break;
+		case SERVER_DID_SET_GROUP_PRESET: message = "Loaded " + arg.group + " preset: " + arg.msg; break;
 		case SERVER_CONFIRMED_SAVE:
 			captureChangeBaseline();
-			line << "Saved current values to server";
+			message = "Saved current values to server";
 			break;
-		case SERVER_DID_RESET_TO_XML: line << "Restored launch values"; break;
-		case SERVER_DID_RESET_TO_DEFAULTS: line << "Restored code defaults"; break;
-		case NEIGHBORS_UPDATED: line << "Server discovery updated"; break;
+		case SERVER_DID_RESET_TO_XML: message = "Restored launch values"; break;
+		case SERVER_DID_RESET_TO_DEFAULTS: message = "Restored code defaults"; break;
 		case NEIGHBOR_JUST_LAUNCHED_SERVER:
-			line << "Server announced: " << arg.msg;
 			if (autoConnectToNewServers && !client.isReadyToSend()) {
-				updateLocalHostAddress();
-				for (const auto &neighbor : client.getNeighbors()){
+				for (const auto &neighbor : client.getNeighbors()) {
 					if (neighbor.IP == arg.host && neighbor.port == arg.port && (!onlyAutoConnectToLocalHost || isLocalHost(neighbor.IP))) {
-						selectNeighbor(neighbor); break;
+						connectTo(neighbor.IP, neighbor.port);
+						break;
 					}
 				}
 			}
+			return;
+		case SERVER_ASKED_TO_REMOVE_PARAM:
+			stopTimeline(arg.msg);
+			changedSinceLoad.erase(arg.msg);
+			message = "Parameter removed: " + arg.msg;
 			break;
-		case SERVER_ASKED_TO_REMOVE_PARAM: stopTimeline(arg.msg); changedSinceLoad.erase(arg.msg); line << "Parameter removed: " << arg.msg; break;
-		default: line << "RemoteUI event " << (int)arg.action; break;
+		default: message = "RemoteUI event " + ofToString(static_cast<int>(arg.action)); break;
 	}
-	if (arg.action != SERVER_SENT_FULL_PARAMS_UPDATE && arg.action != SERVER_PRESETS_LIST_UPDATED &&
-		arg.action != NEIGHBORS_UPDATED && arg.action != NEIGHBOR_JUST_LAUNCHED_SERVER)
-		appendLog(line.str());
+	appendLog((arg.host.empty() ? host : arg.host) + ":" + ofToString(port) + " " + message);
 }
 
 void ofApp::appendLog(const std::string &line) {
 	logLines.push_back(ofGetTimestampString("%H:%M:%S") + "  " + line);
 	if (logLines.size() > 300) logLines.erase(logLines.begin(), logLines.begin() + 50);
-	if (autoSavePreferences) savePreferences();
 }
 
 void ofApp::connectTo(const std::string &newHost, int newPort) {
@@ -580,13 +582,13 @@ void ofApp::connectTo(const std::string &newHost, int newPort) {
 	status = "Connecting…";
 	std::strncpy(hostBuffer, host.c_str(), sizeof(hostBuffer) - 1);
 	hostBuffer[sizeof(hostBuffer) - 1] = '\0';
+	savePreferences();
 	if (!client.setup(host, port)) {
 		status = "Could not open OSC client; check reply port " + ofToString(port + 1);
 		appendLog(status);
 		return;
 	}
 	client.connect();
-	savePreferences();
 	appendLog("Connecting to " + host + ":" + ofToString(port));
 }
 
@@ -613,8 +615,6 @@ void ofApp::clearConnectionView() {
 	relativeSliderTracking = false;
 	controllers.learning.reset();
 	receivedFullSync = false;
-	lastSyncCount = 0;
-	lastSyncTime = -1.0f;
 	selectedPreset.clear();
 	groupPresetSelection.clear();
 	previousParams.clear();

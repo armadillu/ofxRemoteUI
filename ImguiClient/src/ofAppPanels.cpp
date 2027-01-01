@@ -87,16 +87,16 @@ void ofApp::drawSettingsPanel() {
 	ImGui::SetNextWindowSize(ImVec2(350, 425), ImGuiCond_Always);
 	prepareSecondaryWindow();
 	if (!ImGui::Begin("Settings", &showSettings, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoResize)) { ImGui::End(); return; }
-	framedCheckbox("Auto-connect to new servers", &autoConnectToNewServers);
+	ImGui::Checkbox("Auto-connect to new servers", &autoConnectToNewServers);
 	ImGui::Indent();
-	framedCheckbox("Only auto-connect to localhost servers", &onlyAutoConnectToLocalHost);
+	ImGui::Checkbox("Only auto-connect to localhost servers", &onlyAutoConnectToLocalHost);
 	ImGui::Unindent();
-	if (framedCheckbox("Always on top", &alwaysOnTop)) setAlwaysOnTop(alwaysOnTop);
-	framedCheckbox("External buttons toggle", &controllers.toggleButtons);
-	framedCheckbox("Color knobs control alpha", &controllers.colorControlsAlpha);
-	framedCheckbox("Show color parameters as HSVA", &colorParamsUseHsv);
-	framedCheckbox("Highlight changes after loading presets", &highlightPresetDiff);
-	framedCheckbox("Auto-scroll logs", &autoScrollLog);
+	if (ImGui::Checkbox("Always on top", &alwaysOnTop)) gui.setFloating(alwaysOnTop);
+	ImGui::Checkbox("External buttons toggle", &controllers.toggleButtons);
+	ImGui::Checkbox("Color knobs control alpha", &controllers.colorControlsAlpha);
+	ImGui::Checkbox("Show color parameters as HSVA", &colorParamsUseHsv);
+	ImGui::Checkbox("Highlight changes after loading presets", &highlightPresetDiff);
+	ImGui::Checkbox("Auto-scroll logs", &autoScrollLog);
 	ImGui::SliderFloat("Scroll wheel gain", &scrollWheelGain, 0.1f, 10.f, "%.1fx");
 	float uiScalePercent = parameterFontScale(rowHeight) * 100.f;
 	if (ImGui::SliderFloat("UI Scale", &uiScalePercent, 100.f * 12.f / ClientStyle::baseFontSize, 100.f * 29.f / ClientStyle::baseFontSize, "%.0f%%")) rowHeight = 2.f + ClientStyle::baseFontSize * uiScalePercent / 100.f;

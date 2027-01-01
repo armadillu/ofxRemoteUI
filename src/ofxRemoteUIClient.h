@@ -121,7 +121,6 @@ private:
 	std::set<std::string> watchedParams;
 	bool					OSCsetup;
 	std::string				host;
-	int						pendingOperations;
 	ofxOscReceiver			broadcastReceiver;
 	ofxRemoteUINeigbors		closebyServers;
 

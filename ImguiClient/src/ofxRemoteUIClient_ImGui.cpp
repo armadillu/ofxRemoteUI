@@ -110,12 +110,7 @@ bool ofxRemoteUIClient_ImGui::setup(GLFWwindow *window, bool docking, bool multi
 	style.Colors[ImGuiCol_ChildBg] = ImVec4(0.f, 0.f, 0.f, 0.12f);
 	style.FrameRounding = 5.0f;
 	style.GrabRounding = style.FrameRounding - 1.0f;
-	style.AntiAliasedLines = false;
 	style.AntiAliasedLineEnds = false;
-	style.AntiAliasedFill = false;
-	#ifndef IMGUI_DISABLE_OBSOLETE_FUNCTIONS
-	style.AntiAliasedLinesUseTex = false;
-	#endif
 
 	platformBackendReady = ImGui_ImplGlfw_InitForOpenGL(mainWindow, true);
 	if (!platformBackendReady) {

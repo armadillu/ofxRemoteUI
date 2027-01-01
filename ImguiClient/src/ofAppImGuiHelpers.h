@@ -2,7 +2,6 @@
 
 #include "ofxRemoteUIClient.h"
 #include "imgui.h"
-#include <string>
 
 namespace ofAppImGuiHelpers {
 
@@ -12,14 +11,11 @@ bool copyParameterValue(RemoteUIParam &target, const RemoteUIParam &source);
 
 float parameterFontScale(float rowHeight);
 
-bool framedCheckbox(const char *label, bool *value);
-
 void prepareSecondaryWindow();
 
 void applyWindowColor(const float color[4]);
 
 const char *paramTypeName(RemoteUIParamType type);
-
 
 float presetNameInputWidth();
 float boundBlinkDurationSeconds();

@@ -247,7 +247,7 @@ void ofxRemoteUIClient::update(float dt){
 				case WATCH_LIST_ACTION: {
 					std::set<std::string> received;
 					bool valid = true;
-					for (int i = 0; i < m.getNumArgs(); ++i) {
+					for (size_t i = 0; i < m.getNumArgs(); ++i) {
 						if (m.getArgType(i) != OFXOSC_TYPE_STRING) { valid = false; break; }
 						received.insert(m.getArgAsString(i));
 					}
@@ -269,7 +269,7 @@ void ofxRemoteUIClient::update(float dt){
 					helloPending = false;
 					serverSupportsSliderRelease = false;
 					// lets see if the server supports SLDR
-					for (int i = 0; i < m.getNumArgs(); ++i){
+					for (size_t i = 0; i < m.getNumArgs(); ++i) {
 						if (m.getArgType(i) == OFXOSC_TYPE_STRING && m.getArgAsString(i) == "SLDR"){
 							serverSupportsSliderRelease = true;
 						}
@@ -560,8 +560,8 @@ void ofxRemoteUIClient::removeParamFromDB(const string & paramName){
 			}
 		}
 		orderedKeys.clear();
-		for(int i = 0; i < myOrderedKeys.size(); i++){
-			orderedKeys[i] = myOrderedKeys[i];
+		for (size_t i = 0; i < myOrderedKeys.size(); ++i) {
+			orderedKeys[static_cast<int>(i)] = myOrderedKeys[i];
 		}
 
 	}else{
