@@ -232,11 +232,11 @@ Connect with the button or Cmd+K on macOS and Ctrl+K elsewhere. Both use the cur
 
 The bottom-right count shows how many parameter values differ from the first sync or the last acknowledged **Save Current Values to Server**. It includes changes received from the server. Saving a named preset or capturing a slot leaves this baseline intact.
 
-The seven cells above the count hold temporary snapshots in memory for each host and port. Click an empty cell to capture all current client values, including hidden parameters. Use **Sync** first if the server may have changed independently. Click a numbered cell to recall it. Right-click a numbered cell and choose **Copy all parameters as text** to copy its saved values without recalling them. The text works with **Paste Parameter Values**. Choose **Delete slot** to clear the cell. Turn off **Non-Stop** before recalling. The activity log reports how many changes were sent and how many entries were skipped because parameters disappeared or became incompatible.
+The seven cells above the count hold snapshots for each server IP address and port. Click an empty cell to capture all current client values, including hidden parameters. Use **Sync** first if the server may have changed independently. Click a numbered cell to recall it. Right-click a numbered cell and choose **Copy all parameters as text** to copy its saved values without recalling them. The text works with **Paste Parameter Values**. Choose **Delete slot** to clear the cell. Turn off **Non-Stop** before recalling. The activity log reports how many changes were sent and how many entries were skipped because parameters disappeared or became incompatible.
 
 Right-click a numbered cell and choose **Update slot with current state** to replace its snapshot with all current client values, including hidden parameters. This keeps the slot selected in Remix Mode and updates the values used by the next fader move.
 
-Slots survive reconnects and disappear when the client quits. They contain parameter values only. Watches, bindings and server preset files are unaffected.
+On normal quit the client saves slot captures, updates and deletions to `temporary-slots.json` in the client settings folder. It restores slots at startup without applying values to the server. Apps using the same IP and port share the same slots. Connecting by hostname or by its resolved IP brings up the same slots. Watches, bindings and server preset files are unaffected.
 
 ### Remix Mode
 
