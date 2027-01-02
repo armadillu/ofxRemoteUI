@@ -53,6 +53,8 @@ Use `make Debug` for debug symbols. On Windows and Linux keep `bin/data/fonts` b
 
 Connect to a running RemoteUI server and press **Sync**. To test controller input, open **Controller Bindings**, connect a device and click a numeric parameter label. Move an axis through most of its range to learn the binding, then move it again to check that the value follows. Relearn old GLFW bindings with SDL.
 
+**Settings → Search parameter descriptions** includes parameter descriptions in **Filter Parameters**. The choice is stored in `remoteui-imgui-client.ini`.
+
 ## Temporary slots and windows
 
 Click an empty slot to capture the current parameters for that server. Recall a filled slot from **RemoteUI → Load Temporary Slot** or press **Cmd+1** through **Cmd+7** on macOS and **Ctrl+1** through **Ctrl+7** on Windows and Linux. Empty slots are disabled in the menu. Wait for sync to finish and turn off **Non-Stop** before recalling values.

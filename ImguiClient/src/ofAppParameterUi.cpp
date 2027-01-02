@@ -282,15 +282,10 @@ void ofApp::drawParameterPanel() {
 	ImGui::TextUnformatted("Filter Parameters");
 	const auto &style = ImGui::GetStyle();
 	const float clearWidth = ImGui::CalcTextSize("Clear").x + style.FramePadding.x * 2.f;
-	const char *descriptionLabel = "Desc.";
-	const float checkboxWidth = ImGui::GetFrameHeight() + style.ItemInnerSpacing.x + ImGui::CalcTextSize(descriptionLabel).x;
-	ImGui::SetNextItemWidth(std::max(1.f, ImGui::GetContentRegionAvail().x - clearWidth - checkboxWidth - style.ItemSpacing.x * 2.f));
+	ImGui::SetNextItemWidth(std::max(1.f, ImGui::GetContentRegionAvail().x - clearWidth - style.ItemSpacing.x));
 	// ImGui maps Cmd to ImGuiMod_Ctrl on macOS.
 	ImGui::SetNextItemShortcut(ImGuiMod_Ctrl | ImGuiKey_F, ImGuiInputFlags_RouteGlobal);
 	ImGui::InputTextWithHint("##filter", "type here...", filterBuffer, sizeof(filterBuffer));
-	ImGui::SameLine();
-	ImGui::Checkbox(descriptionLabel, &searchParameterDescriptions);
-	ImGui::SetItemTooltip("Include parameter descriptions in the search");
 	ImGui::SameLine();
 	if (ImGui::Button("Clear")) filterBuffer[0] = '\0';
 	ImGui::EndChild();
@@ -347,15 +342,15 @@ void ofApp::drawParameterPanel() {
 	ImGui::SameLine(0.f, sectionGap);
 	ImGui::BeginChild("client-status", ImVec2(statsWidth, topSectionHeight), ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoScrollbar);
 	ImGui::TextUnformatted("Stats");
-	ImGui::SetItemTooltip("An orange dot means the window is redrawing continuously");
+	ImGui::SetItemTooltip("An red dot means the window is being rendered (not cached)");
 	ImGui::SameLine(0.f, std::round(4.f * topScale));
 	const float dotSize = 2.f * std::max(2.f, std::round(2.5f * topScale));
 	const float titleHeight = ImGui::GetTextLineHeight();
 	const ImVec2 dotPosition = ImGui::GetCursorScreenPos();
 	ImGui::Dummy(ImVec2(dotSize, titleHeight));
-	if (continuousDrawing && ImGui::IsItemVisible()) {
+	if (ImGui::IsItemVisible()) {
 		ImGui::GetWindowDrawList()->AddCircleFilled({dotPosition.x + dotSize * .5f, dotPosition.y + titleHeight * .5f},
-			dotSize * .5f, IM_COL32(255, 150, 0, 128));
+			dotSize * .5f, continuousDrawing ? IM_COL32(0, 255, 0, 160) : IM_COL32(128, 128, 128, 160));
 	}
 	ImGui::PushFont(nullptr, statsFontSize);
 	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ImGui::GetStyle().ItemSpacing.x, 0.f));

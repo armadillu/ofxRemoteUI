@@ -554,6 +554,7 @@ void ofApp::savePreferences() const {
 	out << "colorParamsUseHsv=" << (colorParamsUseHsv ? 1 : 0) << '\n';
 	out << "windowOpacity=" << windowOpacity << '\n';
 	out << "scrollWheelGain=" << scrollWheelGain << '\n';
+	out << "searchParameterDescriptions=" << (searchParameterDescriptions ? 1 : 0) << '\n';
 	int x, y, width, height;
 	glfwGetWindowPos(window, &x, &y);
 	glfwGetWindowSize(window, &width, &height);
@@ -595,6 +596,8 @@ void ofApp::loadPreferences() {
 			std::istringstream value(option.substr(16));
 			if (value >> savedGain && std::isfinite(savedGain)) scrollWheelGain = std::clamp(savedGain, .1f, 10.f);
 		}
+		else if (option == "searchParameterDescriptions=1") searchParameterDescriptions = true;
+		else if (option == "searchParameterDescriptions=0") searchParameterDescriptions = false;
 	}
 	if (host.empty()) host = "127.0.0.1";
 }

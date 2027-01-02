@@ -78,7 +78,7 @@ void ofApp::drawServerLogPanel() {
 }
 
 void ofApp::drawSettingsPanel() {
-	ImGui::SetNextWindowSize(ImVec2(350, 425), ImGuiCond_Always);
+	ImGui::SetNextWindowSize(ImVec2(350, 450), ImGuiCond_Always);
 	prepareSecondaryWindow();
 	if (!ImGui::Begin("Settings", &showSettings, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoResize)) { ImGui::End(); return; }
 	ImGui::Checkbox("Auto-connect to new servers", &autoConnectToNewServers);
@@ -90,6 +90,8 @@ void ofApp::drawSettingsPanel() {
 	ImGui::Checkbox("Color knobs control alpha", &controllers.colorControlsAlpha);
 	ImGui::Checkbox("Show color parameters as HSVA", &colorParamsUseHsv);
 	ImGui::Checkbox("Highlight changes after loading presets", &highlightPresetDiff);
+	ImGui::Checkbox("Include parameter descriptions in search ", &searchParameterDescriptions);
+	ImGui::SetItemTooltip("Include parameter descriptions in the search");
 	ImGui::Checkbox("Auto-scroll logs", &autoScrollLog);
 	ImGui::SliderFloat("Scroll wheel gain", &scrollWheelGain, 0.1f, 10.f, "%.1fx");
 	float uiScalePercent = parameterFontScale(rowHeight) * 100.f;
