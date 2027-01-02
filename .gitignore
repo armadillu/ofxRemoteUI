@@ -5,6 +5,10 @@ OSX Client/src/GitCommitNumber.h
 #Linux
 *AppleDouble
 *.AppImage
+*.d
+*.o
 
 ImguiClient/src/BuildCommit.h
 *.dSYM
+
+ofxRemoteUIClient
