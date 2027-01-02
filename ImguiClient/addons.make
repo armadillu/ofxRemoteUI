@@ -1,5 +1,0 @@
-ofxOsc
-ofxPoco
-ofxXmlSettings
-ofxRemoteUI
-ofxMidi

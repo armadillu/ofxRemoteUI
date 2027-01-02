@@ -54,7 +54,7 @@ bool ofxRemoteUIClient::setup(string address, int port_){
 	RLOG_NOTICE << "listening at port " << port + 1 << " ... " ;
 	clearOscReceiverMsgQueue();
 	try{
-		#ifdef OF_AVAILABLE
+		#if defined(OF_AVAILABLE) || defined(REMOTEUI_OF_OSC)
 		ofxOscReceiverSettings receiverSettings;
 		receiverSettings.port = port + 1;
 		receiverSettings.reuse = false;
@@ -74,8 +74,12 @@ bool ofxRemoteUIClient::setup(string address, int port_){
 
 	if(verbose_) RLOG_NOTICE << "connecting to " << address;
 	try{
+		#if defined(OF_AVAILABLE) || defined(REMOTEUI_OF_OSC)
+		OSCsetup = oscSender.setup(address, port);
+		#else
 		oscSender.setup(address, port);
 		OSCsetup = true;
+		#endif
 	}catch(std::exception & e){
 		RLOG_ERROR << "exception setting up oscSender" << e.what();
 		OSCsetup = false;

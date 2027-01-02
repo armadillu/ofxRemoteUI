@@ -2,7 +2,7 @@
 #include "imgui.h"
 #include "ofAppImGuiHelpers.h"
 #include "ClientStyle.h"
-#include "AboutIconData.h"
+#include "ClientPaths.h"
 
 #if __has_include("BuildCommit.h")
 #include "BuildCommit.h"
@@ -16,13 +16,7 @@
 using namespace ofAppImGuiHelpers;
 
 void ofApp::drawAboutPanel() {
-	if (!aboutIconLoaded) {
-		aboutIconLoaded = true;
-		const bool useArbTex = ofGetUsingArbTex();
-		ofDisableArbTex();
-		ofLoadImage(aboutIcon, ofBuffer(reinterpret_cast<const char *>(remoteUIAboutIcon), remoteUIAboutIcon_len));
-		if (useArbTex) ofEnableArbTex();
-	}
+	if (!aboutIconLoaded) loadAboutIcon();
 	const ImGuiViewport *viewport = ImGui::GetMainViewport();
 	ImGui::SetNextWindowPos(viewport->GetWorkCenter(), ImGuiCond_Appearing, ImVec2(.5f, .5f));
 	ImGui::SetNextWindowSize(ImVec2(300, 300), ImGuiCond_Always);
@@ -36,9 +30,9 @@ void ofApp::drawAboutPanel() {
 		ImGui::TextUnformatted(text);
 	};
 	ImGui::Spacing();
-	if (aboutIcon.isAllocated()) {
+	if (aboutIcon) {
 		centerItem(96.f);
-		ImGui::Image(static_cast<ImTextureID>(aboutIcon.getTextureData().textureID), ImVec2(96, 96));
+		ImGui::Image(static_cast<ImTextureID>(aboutIcon), ImVec2(96, 96));
 	}
 	ImGui::Spacing();
 	ImGui::PushFont(gui.getGroupHeaderFont(), ImGui::GetStyle().FontSizeBase * 1.3f);
@@ -53,7 +47,7 @@ void ofApp::drawAboutPanel() {
 	if (commit.size() > 20) centeredText(commit.substr(20).c_str());
 	ImGui::Spacing();
 	centerItem(ImGui::CalcTextSize("GitHub project").x);
-	if (ImGui::TextLink("GitHub project")) ofLaunchBrowser("https://github.com/armadillu/ofxRemoteUI");
+	if (ImGui::TextLink("GitHub project")) ClientPaths::openProjectPage();
 	ImGui::End();
 }
 
@@ -118,18 +112,9 @@ void ofApp::drawBindingsPanel() {
 	if (focusBindings) { ImGui::SetNextWindowFocus(); focusBindings = false; }
 	prepareSecondaryWindow();
 	if (!ImGui::Begin("Controller bindings", &showBindings, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking)) { ImGui::End(); return; }
-#ifdef OFX_REMOTEUI_USE_SDL
-	int joystickBackend = controllers.usingSdlJoystick() ? 0 : 1;
-	ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7.f);
-	if (ImGui::Combo("Joystick backend", &joystickBackend, "SDL\0GLFW\0")) {
-		controllers.selectJoystickBackend(joystickBackend == 0);
-		controllers.preferSdlJoystick = controllers.usingSdlJoystick();
-		savePreferences();
-	}
-#endif
 	const auto joysticks = controllers.connectedJoysticks();
 	if (joysticks.empty()) ImGui::TextDisabled("No joystick detected");
-	else ImGui::TextWrapped("%s", ofJoinString(joysticks, ", ").c_str());
+	for (const auto &name : joysticks) ImGui::TextWrapped("%s", name.c_str());
 	std::vector<std::string> servers;
 	for (const auto &binding : controllers.bindings) servers.push_back(binding.server);
 	if (client.isReadyToSend()) servers.push_back(bindingServer());

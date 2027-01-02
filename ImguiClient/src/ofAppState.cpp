@@ -4,6 +4,7 @@
 #include "imgui.h"
 #include "ofxXmlSettings.h"
 #include "ClientPaths.h"
+#include "ClientJson.h"
 #include "uriencode.h"
 
 #include <algorithm>
@@ -30,7 +31,7 @@ void ofApp::toggleAllGroups() {
 	}
 	if (groups.empty()) return;
 	const bool collapse = std::any_of(groups.begin(), groups.end(), [&](const std::string &group) { return collapsed.count(group) == 0; });
-	const float now = ofGetElapsedTimef();
+	const float now = static_cast<float>(glfwGetTime());
 	for (const auto &group : groups) {
 		const bool wasCollapsed = collapsed.count(group) != 0;
 		if (wasCollapsed == collapse) continue;
@@ -47,7 +48,7 @@ void ofApp::blinkBoundParameters(bool midi) {
 		if (matchesKind && binding.server == bindingServer() && !binding.target.remixFader && client.paramExistsForName(binding.target.name))
 			blinkingBoundParams.insert(binding.target.name);
 	}
-	boundBlinkUntil = blinkingBoundParams.empty() ? 0.f : ofGetElapsedTimef() + boundBlinkDurationSeconds();
+	boundBlinkUntil = blinkingBoundParams.empty() ? 0.f : static_cast<float>(glfwGetTime()) + boundBlinkDurationSeconds();
 }
 
 void ofApp::updateControllers(float dt) {
@@ -58,7 +59,7 @@ void ofApp::updateControllers(float dt) {
 	}
 	controllers.update(dt, bindingServer(), [&](const ControllerBindings::Target &target, const ControllerBindings::Input &event) {
 		if (!target.remixFader) applyControllerInput(target.name, event);
-		else if (remixEnabled && !event.button && std::isfinite(event.value)) pendingRemixPosition = ofClamp(event.value, 0.f, 1.f);
+		else if (remixEnabled && !event.button && std::isfinite(event.value)) pendingRemixPosition = std::clamp(event.value, 0.f, 1.f);
 	}, [&](const ControllerBindings::Target &target, const ControllerBindings::Input &event) {
 		if (target.remixFader) return remixEnabled && !event.button;
 		return client.isReadyToSend() && client.paramExistsForName(target.name) &&
@@ -80,7 +81,7 @@ void ofApp::applyControllerInput(const std::string &name, const ControllerBindin
 	if (isTimelinePlaying(name)) return;
 	if (!client.isReadyToSend() || !client.paramExistsForName(name)) return;
 	RemoteUIParam p = client.getParamForName(name);
-	const float value = ofClamp(event.value, 0.f, 1.f);
+	const float value = std::clamp(event.value, 0.f, 1.f);
 	if (event.button) {
 		if (p.type != REMOTEUI_PARAM_BOOL) return;
 		if (controllers.toggleButtons) { if (value == 0) return; p.boolVal = !p.boolVal; }
@@ -273,7 +274,7 @@ void ofApp::useSlot(int index) {
 		sendParameterValue(name, current);
 		if (highlightPresetDiff) diffParams.insert(name);
 	}
-	diffHighlightUntil = diffParams.empty() ? 0.f : ofGetElapsedTimef() + presetDiffHighlightDurationSeconds();
+	diffHighlightUntil = diffParams.empty() ? 0.f : static_cast<float>(glfwGetTime()) + presetDiffHighlightDurationSeconds();
 	appendLog(label + " sent " + ofToString(edit.size()) + " changes, skipped " + ofToString(skipped));
 	recordEdit(std::move(edit));
 }
@@ -431,7 +432,7 @@ void ofApp::applyClipboardValues(const std::string &values, bool highlightChange
 		}
 	}
 	recordEdit(std::move(edit));
-	if (highlightChanges) diffHighlightUntil = diffParams.empty() ? 0.f : ofGetElapsedTimef() + presetDiffHighlightDurationSeconds();
+	if (highlightChanges) diffHighlightUntil = diffParams.empty() ? 0.f : static_cast<float>(glfwGetTime()) + presetDiffHighlightDurationSeconds();
 	else appendLog("Applied values from clipboard");
 }
 
@@ -443,21 +444,19 @@ bool ofApp::isLocalHost(const std::string &ip) {
 }
 
 void ofApp::applyWindowOpacity() {
-	if (auto window = ofGetWindowPtr()) {
-		if (auto *glfwWindow = static_cast<GLFWwindow *>(window->getWindowContext())) glfwSetWindowOpacity(glfwWindow, windowOpacity);
-	}
+	glfwSetWindowOpacity(window, windowOpacity);
 }
 void ofApp::queuePresetFile(const std::string &path) {
 	if (receivedFullSync && client.isReadyToSend()) importPresetFile(path);
 	else { pendingPresetFiles.push_back(path); appendLog("Preset waiting for server sync: " + path); }
 }
 void ofApp::choosePresetFile() {
-	auto result = ofSystemLoadDialog("Load RemoteUI preset", false, ofToDataPath("", true));
-	if (result.bSuccess) queuePresetFile(result.getPath());
+	auto result = ClientPaths::fileDialog("Load RemoteUI preset");
+	if (!result.empty()) queuePresetFile(result);
 }
 void ofApp::chooseControllerBindingsFile() {
-	auto result = ofSystemLoadDialog("Import controller bindings");
-	if (result.bSuccess) importControllerBindings(result.getPath());
+	auto result = ClientPaths::fileDialog("Import controller bindings");
+	if (!result.empty()) importControllerBindings(result);
 }
 void ofApp::importControllerBindings(const std::string &path) {
 	std::string error;
@@ -465,24 +464,24 @@ void ofApp::importControllerBindings(const std::string &path) {
 		appendLog("Could not import controller bindings: " + error);
 		return;
 	}
-	appendLog("Imported " + ofToString(controllers.bindings.size()) + " controller binding(s) from " + ofFilePath::getFileName(path));
+	appendLog("Imported " + ofToString(controllers.bindings.size()) + " controller binding(s) from " + std::filesystem::path(path).filename().string());
 }
 void ofApp::exportControllerBindingsFile() {
-	auto result = ofSystemSaveDialog("controller-bindings.ctrlBind", "Export controller bindings for all servers");
-	if (!result.bSuccess) return;
-	std::string path = result.getPath();
-	if (ofToLower(ofFilePath::getFileExt(path)) != "ctrlbind") path += ".ctrlBind";
+	auto result = ClientPaths::fileDialog("Export controller bindings for all servers", "controller-bindings.ctrlBind");
+	if (result.empty()) return;
+	std::string path = result;
+	if (!ClientPaths::isBindingsFile(path)) path += ".ctrlBind";
 	std::string error;
 	size_t exportedCount = 0;
 	if (!controllers.exportFile(path, bindingServerFilter, bindingSearchBuffer, exportedCount, error)) {
 		appendLog("Could not export controller bindings: " + error);
 		return;
 	}
-	appendLog("Exported " + ofToString(exportedCount) + " controller binding(s) to " + ofFilePath::getFileName(path));
+	appendLog("Exported " + ofToString(exportedCount) + " controller binding(s) to " + std::filesystem::path(path).filename().string());
 }
 void ofApp::importPresetFile(const std::string &path) {
 	ofxXmlSettings xml;
-	if (!xml.load(path)) { appendLog("Could not open preset " + path); return; }
+	if (!xml.loadFile(path)) { appendLog("Could not open preset " + path); return; }
 	std::string values;
 	std::unordered_set<std::string> presetNames;
 	if (xml.pushTag("OFX_REMOTE_UI")) {
@@ -511,34 +510,34 @@ void ofApp::importPresetFile(const std::string &path) {
 	for (const auto &name : client.getAllParamNamesList()) {
 		if (client.getParamForName(name).type != REMOTEUI_PARAM_SPACER && !presetNames.count(name)) missingPresetParams.insert(name);
 	}
-	missingPresetWarningUntil = missingPresetParams.empty() ? 0.f : ofGetElapsedTimef() + 5.f;
+	missingPresetWarningUntil = missingPresetParams.empty() ? 0.f : static_cast<float>(glfwGetTime()) + 5.f;
 	applyClipboardValues(values, true);
-	appendLog("Loaded preset " + ofFilePath::getFileName(path));
+	appendLog("Loaded preset " + std::filesystem::path(path).filename().string());
 }
 void ofApp::saveCollapsedGroups() const {
-	ofJson saved = ofJson::object();
+	Json saved = Json::object();
 	for (const auto &entry : collapsedGroupsByServer) {
 		if (entry.second.empty()) continue;
 		std::vector<std::string> groups(entry.second.begin(), entry.second.end());
 		std::sort(groups.begin(), groups.end());
 		saved[entry.first] = groups;
 	}
-	if (!ofSavePrettyJson(ClientPaths::settingsFile("collapsed-groups.json"), saved))
-		ofLogWarning("ofxRemoteUIClient") << "Could not save collapsed groups";
+	if (!saveJson(ClientPaths::settingsFile("collapsed-groups.json"), saved))
+		std::cerr << "[Warning] ofxRemoteUIClient: " << "Could not save collapsed groups" << std::endl;
 }
 
 void ofApp::loadCollapsedGroups() {
 	const auto path = ClientPaths::existingSettingsFile("collapsed-groups.json");
-	if (!ofFile::doesFileExist(path, false)) return;
+	if (!std::filesystem::exists(path)) return;
 	try {
-		const auto saved = ofLoadJson(path);
+		const auto saved = readJson(path);
 		if (!saved.is_object()) throw std::runtime_error("expected an object");
 		for (auto it = saved.begin(); it != saved.end(); ++it) {
 			if (!it.value().is_array()) continue;
 			for (const auto &group : it.value()) if (group.is_string()) collapsedGroupsByServer[it.key()].insert(group.get<std::string>());
 		}
 	} catch (const std::exception &e) {
-		ofLogWarning("ofxRemoteUIClient") << "Could not load collapsed groups: " << e.what();
+		std::cerr << "[Warning] ofxRemoteUIClient: " << "Could not load collapsed groups: " << e.what() << std::endl;
 	}
 }
 
@@ -555,19 +554,11 @@ void ofApp::savePreferences() const {
 	out << "colorParamsUseHsv=" << (colorParamsUseHsv ? 1 : 0) << '\n';
 	out << "windowOpacity=" << windowOpacity << '\n';
 	out << "scrollWheelGain=" << scrollWheelGain << '\n';
-	if (controllers.preferSdlJoystick.has_value()) {
-		out << "joystickBackend=" << (*controllers.preferSdlJoystick ? "SDL" : "GLFW") << '\n';
-	}
-	if (auto window = ofGetWindowPtr()) {
-		int x = 0, y = 0, width = 0, height = 0;
-		auto *glfwWindow = static_cast<GLFWwindow *>(window->getWindowContext());
-		if (glfwWindow) {
-			glfwGetWindowPos(glfwWindow, &x, &y);
-			glfwGetWindowSize(glfwWindow, &width, &height);
-			out << "windowWidth=" << width << '\n' << "windowHeight=" << height << '\n'
-				<< "windowX=" << x << '\n' << "windowY=" << y << '\n';
-		}
-	}
+	int x, y, width, height;
+	glfwGetWindowPos(window, &x, &y);
+	glfwGetWindowSize(window, &width, &height);
+	out << "windowWidth=" << width << '\n' << "windowHeight=" << height << '\n'
+		<< "windowX=" << x << '\n' << "windowY=" << y << '\n';
 }
 void ofApp::loadPreferences() {
 	std::ifstream in(ClientPaths::existingSettingsFile("remoteui-imgui-client.ini"));
@@ -578,15 +569,13 @@ void ofApp::loadPreferences() {
 	in >> port >> retiredDiscovery >> autoConnectToNewServers >> onlyAutoConnectToLocalHost >> continuousRefresh >> retiredChangedFilter >> alwaysOnTop >> autoScrollLog;
 	in >> controllers.toggleButtons >> controllers.colorControlsAlpha >> highlightPresetDiff >> rowHeight >> windowColor[0] >> windowColor[1] >> windowColor[2];
 	float savedColumnWidth;
-	if (in >> savedColumnWidth) columnBaseWidth = ofClamp(savedColumnWidth, 220.f, 500.f);
+	if (in >> savedColumnWidth) columnBaseWidth = std::clamp(savedColumnWidth, 220.f, 500.f);
 	std::string option;
 	while (std::getline(in, option)) {
 		if (option == "highlightChangesSinceLoad=1") highlightChangesSinceLoad = true;
 		else if (option == "highlightChangesSinceLoad=0") highlightChangesSinceLoad = false;
 		else if (option == "colorParamsUseHsv=1") colorParamsUseHsv = true;
 		else if (option == "colorParamsUseHsv=0") colorParamsUseHsv = false;
-		else if (option == "joystickBackend=SDL") controllers.preferSdlJoystick = true;
-		else if (option == "joystickBackend=GLFW") controllers.preferSdlJoystick = false;
 		else if (option.starts_with("lastConnectedServer=")) {
 			std::istringstream value(option.substr(sizeof("lastConnectedServer=") - 1));
 			std::string savedHost;
@@ -599,30 +588,29 @@ void ofApp::loadPreferences() {
 		else if (option.rfind("windowOpacity=", 0) == 0) {
 			float savedOpacity;
 			std::istringstream value(option.substr(14));
-			if (value >> savedOpacity && std::isfinite(savedOpacity)) windowOpacity = ofClamp(savedOpacity, .2f, 1.f);
+			if (value >> savedOpacity && std::isfinite(savedOpacity)) windowOpacity = std::clamp(savedOpacity, .2f, 1.f);
 		}
 		else if (option.rfind("scrollWheelGain=", 0) == 0) {
 			float savedGain;
 			std::istringstream value(option.substr(16));
-			if (value >> savedGain && std::isfinite(savedGain)) scrollWheelGain = ofClamp(savedGain, .1f, 10.f);
+			if (value >> savedGain && std::isfinite(savedGain)) scrollWheelGain = std::clamp(savedGain, .1f, 10.f);
 		}
 	}
 	if (host.empty()) host = "127.0.0.1";
 }
 
-void ofApp::dragEvent(ofDragInfo dragInfo) {
-	for (const auto &path : dragInfo.files) {
-		if (ofToLower(ofFilePath::getFileExt(path)) == "ctrlbind") importControllerBindings(path);
-		else queuePresetFile(path);
-	}
+void ofApp::openFile(const std::string &path) {
+	invalidateView();
+	if (ClientPaths::isBindingsFile(path)) importControllerBindings(path);
+	else queuePresetFile(path);
 }
 
 namespace {
 constexpr int timelineFormatVersion = 2;
 constexpr char timelineFile[] = "float-timelines.json";
 
-ofJson encodeTimeline(const FloatTimeline &timeline) {
-	ofJson keys = ofJson::array();
+Json encodeTimeline(const FloatTimeline &timeline) {
+	Json keys = Json::array();
 	for (const auto &key : timeline.keys) {
 		const char *mode = "linear";
 		if (key.interpolation == FloatTimeline::Interpolation::Hold) mode = "hold";
@@ -634,7 +622,7 @@ ofJson encodeTimeline(const FloatTimeline &timeline) {
 	return {{"duration", timeline.duration}, {"loop", timeline.loop}, {"keys", std::move(keys)}};
 }
 
-FloatTimeline decodeTimeline(const ofJson &json, int version) {
+FloatTimeline decodeTimeline(const Json &json, int version) {
 	FloatTimeline timeline;
 	timeline.duration = json.at("duration").get<double>();
 	timeline.loop = json.at("loop").get<bool>();
@@ -691,35 +679,35 @@ FloatTimeline decodeTimeline(const ofJson &json, int version) {
 	return timeline;
 }
 
-ofJson readTimelineJson(const std::string &path) {
+Json readTimelineJson(const std::string &path) {
 	std::ifstream stream(path);
 	if (!stream) throw std::runtime_error("Cannot open file");
-	auto json = ofJson::parse(stream);
+	auto json = Json::parse(stream);
 	const auto &version = json.at("version");
 	if (!version.is_number_integer() || (version != 1 && version != timelineFormatVersion))
 		throw std::runtime_error("Unsupported timeline file version");
 	return json;
 }
 
-void writeJsonAtomically(const std::string &path, const ofJson &json) {
+void writeJsonAtomically(const std::string &path, const Json &json) {
 	const auto temporary = path + "." + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".tmp";
 	try {
 		std::ofstream stream(temporary);
 		stream.exceptions(std::ios::failbit | std::ios::badbit);
 		stream << json.dump(2) << '\n';
 		stream.close();
-		of::filesystem::rename(temporary, path);
+		std::filesystem::rename(temporary, path);
 	} catch (...) {
 		std::error_code error;
-		of::filesystem::remove(temporary, error);
+		std::filesystem::remove(temporary, error);
 		throw;
 	}
 }
 
 constexpr char slotFile[] = "temporary-slots.json";
 
-ofJson encodeSlotValue(const std::string &name, const RemoteUIParam &p) {
-	ofJson entry = {{"name", name}};
+Json encodeSlotValue(const std::string &name, const RemoteUIParam &p) {
+	Json entry = {{"name", name}};
 	switch (p.type) {
 		case REMOTEUI_PARAM_FLOAT:
 			if (!std::isfinite(p.floatVal)) throw std::runtime_error("Non-finite value for " + name);
@@ -738,7 +726,7 @@ ofJson encodeSlotValue(const std::string &name, const RemoteUIParam &p) {
 	return entry;
 }
 
-RemoteUIParam decodeSlotValue(const ofJson &entry) {
+RemoteUIParam decodeSlotValue(const Json &entry) {
 	RemoteUIParam p;
 	if (entry.contains("float")) {
 		p.type = REMOTEUI_PARAM_FLOAT;
@@ -775,10 +763,10 @@ RemoteUIParam decodeSlotValue(const ofJson &entry) {
 
 void ofApp::loadSlots() {
 	const auto path = ClientPaths::existingSettingsFile(slotFile);
-	if (!ofFile::doesFileExist(path, false)) return;
+	if (!std::filesystem::exists(path)) return;
 	try {
 		std::ifstream stream(path);
-		const auto json = ofJson::parse(stream);
+		const auto json = Json::parse(stream);
 		if (json.at("version") != 1 || !json.at("servers").is_object()) throw std::runtime_error("Unsupported slot file");
 		decltype(slotsByServer) loaded;
 		for (const auto &[server, cells] : json.at("servers").items()) {
@@ -799,10 +787,10 @@ void ofApp::loadSlots() {
 			}
 		}
 		slotsByServer = std::move(loaded);
-		ofLogNotice("ofxRemoteUIClient") << "Loaded slots for " << slotsByServer.size() << " servers from " << path;
+		std::cerr << "[Notice] ofxRemoteUIClient: " << "Loaded slots for " << slotsByServer.size() << " servers from " << path << std::endl;
 	} catch (const std::exception &error) {
 		slotStoreReadable = false;
-		ofLogError("ofxRemoteUIClient") << "Could not read " << path << ". Leaving it untouched. " << error.what();
+		std::cerr << "[Error] ofxRemoteUIClient: " << "Could not read " << path << ". Leaving it untouched. " << error.what() << std::endl;
 		appendLog("Could not load " + path + ". Slot saving disabled to protect the file.");
 	}
 }
@@ -811,14 +799,14 @@ void ofApp::saveSlots() {
 	if (!slotsDirty || !slotStoreReadable) return;
 	const auto path = ClientPaths::settingsFile(slotFile);
 	try {
-		ofJson servers = ofJson::object();
+		Json servers = Json::object();
 		for (const auto &[server, slots] : slotsByServer) {
 			if (std::none_of(slots.begin(), slots.end(), [](const Snapshot &slot) { return !slot.params.empty(); })) continue;
-			ofJson cells(slotCount, nullptr);
+			Json cells(slotCount, nullptr);
 			for (int i = 0; i < slotCount; ++i) {
 				const auto &slot = slots[i];
 				if (slot.params.empty()) continue;
-				ofJson values = ofJson::array();
+				Json values = Json::array();
 				for (const auto &[name, value] : slot.params) values.push_back(encodeSlotValue(name, value));
 				cells[i] = {{"params", std::move(values)}, {"clipboardText", slot.clipboardText}};
 			}
@@ -826,9 +814,9 @@ void ofApp::saveSlots() {
 		}
 		writeJsonAtomically(path, {{"version", 1}, {"servers", std::move(servers)}});
 		slotsDirty = false;
-		ofLogNotice("ofxRemoteUIClient") << "Saved temporary slots to " << path;
+		std::cerr << "[Notice] ofxRemoteUIClient: " << "Saved temporary slots to " << path << std::endl;
 	} catch (const std::exception &error) {
-		ofLogError("ofxRemoteUIClient") << "Could not save " << path << ": " << error.what();
+		std::cerr << "[Error] ofxRemoteUIClient: " << "Could not save " << path << ": " << error.what() << std::endl;
 	}
 }
 
@@ -1002,7 +990,7 @@ void ofApp::timelineEdited() {
 
 void ofApp::loadFloatTimelines() {
 	const auto path = ClientPaths::existingSettingsFile(timelineFile);
-	if (!ofFile::doesFileExist(path, false)) return;
+	if (!std::filesystem::exists(path)) return;
 	try {
 		const auto json = readTimelineJson(path);
 		const auto &servers = json.at("servers");
@@ -1024,7 +1012,7 @@ void ofApp::loadFloatTimelines() {
 void ofApp::saveFloatTimelines() {
 	if (!timelinesDirty || !timelineStoreReadable || timelineDrag != TimelineDrag::None) return;
 	try {
-		ofJson servers = ofJson::object();
+		Json servers = Json::object();
 		for (const auto &[server, timelines] : floatTimelines)
 			for (const auto &[name, timeline] : timelines)
 				servers[server][name] = encodeTimeline(timeline);
@@ -1039,10 +1027,10 @@ void ofApp::saveFloatTimelines() {
 }
 
 void ofApp::importFloatTimeline(FloatTimeline &timeline) {
-	auto file = ofSystemLoadDialog("Import Float Timeline");
-	if (!file.bSuccess) return;
+	auto file = ClientPaths::fileDialog("Import Float Timeline");
+	if (file.empty()) return;
 	try {
-		const auto json = readTimelineJson(file.getPath());
+		const auto json = readTimelineJson(file);
 		auto imported = decodeTimeline(json.at("timeline"), json.at("version").get<int>());
 		stopTimeline(timelineParameter);
 		timeline = std::move(imported);
@@ -1057,10 +1045,10 @@ void ofApp::importFloatTimeline(FloatTimeline &timeline) {
 }
 
 void ofApp::exportFloatTimeline(const FloatTimeline &timeline) {
-	auto file = ofSystemSaveDialog("float-timeline.json", "Export Float Timeline");
-	if (!file.bSuccess) return;
+	auto file = ClientPaths::fileDialog("Export Float Timeline", "float-timeline.json");
+	if (file.empty()) return;
 	try {
-		writeJsonAtomically(file.getPath(), {{"version", timelineFormatVersion}, {"timeline", encodeTimeline(timeline)}});
+		writeJsonAtomically(file, {{"version", timelineFormatVersion}, {"timeline", encodeTimeline(timeline)}});
 		appendLog("Exported float timeline for " + timelineParameter);
 	} catch (const std::exception &error) {
 		timelineOperationError = "Could not export timeline. " + std::string(error.what());

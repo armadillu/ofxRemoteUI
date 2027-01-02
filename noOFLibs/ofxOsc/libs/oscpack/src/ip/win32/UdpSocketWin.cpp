@@ -401,7 +401,7 @@ public:
 			timerQueue_.push_back( std::make_pair( currentTimeMs + i->initialDelayMs, *i ) );
 		std::sort( timerQueue_.begin(), timerQueue_.end(), CompareScheduledTimerCalls );
 
-		const int MAX_BUFFER_SIZE = 4098;
+		const int MAX_BUFFER_SIZE = 65536;
 		char *data = new char[ MAX_BUFFER_SIZE ];
 		IpEndpointName remoteEndpoint;
 
@@ -418,7 +418,7 @@ public:
             }
 
 			DWORD waitResult = WaitForMultipleObjects( (DWORD)socketListeners_.size() + 1, &events[0], FALSE, waitTime );
-			if( break_ )
+			if( break_ || waitResult == WAIT_OBJECT_0 + socketListeners_.size() )
 				break;
 
 			if( waitResult != WAIT_TIMEOUT ){
@@ -470,7 +470,6 @@ public:
 
     void AsynchronousBreak()
 	{
-		break_ = true;
 		SetEvent( breakEvent_ );
 	}
 };

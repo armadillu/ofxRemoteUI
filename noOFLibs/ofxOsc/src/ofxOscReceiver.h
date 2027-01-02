@@ -31,15 +31,9 @@
 #define _ofxOscRECEIVER_H
 
 #include <deque>
-//#include "ofMain.h"
-
-#ifdef TARGET_WIN32
-// threads
-#include <windows.h>
-#else
-// threads
-#include <pthread.h>
-#endif
+#include <memory>
+#include <mutex>
+#include <thread>
 
 // osc
 #include "OscTypes.h"
@@ -73,36 +67,10 @@ private:
 	// shutdown the listener
 	void shutdown();
 
-	// start the listening thread
-#ifdef TARGET_WIN32
-	static DWORD WINAPI startThread( void* ofxOscReceiverInstance );
-#else
-	static void* startThread( void* ofxOscReceiverInstance );
-#endif
-	// queue of osc messages
-	std::deque< ofxOscMessage* > messages;
-
-	// socket to listen on
-	UdpListeningReceiveSocket* listen_socket;
-
-	// mutex helpers
-	void grabMutex();
-	void releaseMutex();
-
-#ifdef TARGET_WIN32
-	// thread to listen with
-	HANDLE thread;
-	// mutex for the thread queue
-	HANDLE mutex;
-#else
-	// thread to listen with
-	pthread_t thread;
-	// mutex for the message queue
-	pthread_mutex_t mutex;
-#endif
-	// ready to be deleted
-	bool socketHasShutdown;
-
+	std::deque<ofxOscMessage> messages;
+	std::mutex mutex;
+	std::unique_ptr<UdpListeningReceiveSocket> listen_socket;
+	std::thread listener;
 };
 
 #endif

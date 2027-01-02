@@ -52,7 +52,7 @@ In order of appearance in the screenshot above, Mac OS X native Client, ImGui Cl
 ## Available Clients
 
 * Native OSX client, feature complete (this should be your first choice on OSX)
-* ImGui client (`ImguiClient`): a standalone client with all the features of the original OSX client. The macOS build has been tested; Windows and Linux builds still need verification.
+* [Standalone ImGui client](ImguiClient/README.md) for macOS, Linux and Windows.
 * Built in client (inside the OF app) for basic edits, saving, resetting, and global and group preset loading and saving.
 * WebClient based on [dat.GUI](https://github.com/dataarts/dat.gui). Connect to OpenFrameworks through websockets (thx to [@jackosx](http://github.com/jackosx)).
 
@@ -191,22 +191,7 @@ Bindings are saved when the app is quit. You can also save any particular device
 
 ## Dear ImGui client
 
-This tries to mirror the original OSX client 1:1.  
-  
-### macOS Xcode project
-
-The included `ImguiClient/ofxRemoteUIClient.xcodeproj` builds the client without Project Generator. Use an openFrameworks checkout with its macOS libraries installed, and clone [ofxRemoteUI](https://github.com/armadillu/ofxRemoteUI), [ofxMidi](https://github.com/armadillu/ofxMidi), and [ofxSDLController](https://github.com/armadillu/ofxSDLController) into `openFrameworks/addons` using those directory names. Open the project and build the **ofxRemoteUIClient Release** or **ofxRemoteUIClient Debug** scheme. The app is written to `ImguiClient/bin`; its data folder is bundled. SDL2 is statically linked from the included macOS library, so Homebrew SDL is not required. The project targets macOS 12.0. Release builds a universal app for Intel and Apple Silicon; Debug builds for the native architecture.
-
-### Generated projects
-
-For other platforms, or to generate a new project:
-
-1. Install this addon as `openFrameworks/addons/ofxRemoteUI` and install [ofxMidi](https://github.com/danomatika/ofxMidi) as `openFrameworks/addons/ofxMidi`. 
-2. Open Project Generator and select the addon's `ImguiClient` directory as the project. The included `addons.make` selects `ofxRemoteUI` and `ofxMidi`; the addon's dependencies include `ofxOsc`, `ofxPoco` and `ofxXmlSettings`. The included `config.make` points Project Generator at the client-only Dear ImGui sources in `../libs/imgui`.
-3. Generate the project for your platform, then open and build the generated project. Keep `ImguiClient/bin/data/fonts` with the application so it can load its fonts. For a generated Xcode project, add a Run Script build phase before Compile Sources that runs `"$SRCROOT/update-build-commit.sh"` and disable dependency analysis for that phase. This embeds the addon Git commit shown in About; Make builds refresh it automatically. Builds without Git metadata show `unknown`.
-4. On macOS, retain the provided `openFrameworks-Info.plist` when generating the Xcode project (or restore it afterward) for Retina support and Finder's `.rui` Open With entry. 
-
-The generated build should compile the Dear ImGui core, `imgui_demo.cpp` (used by the style editor), and the GLFW and OpenGL3 backends from `libs/imgui`. These sources are excluded from ordinary `ofxRemoteUI` addon builds to avoid conflicts with an application's own ImGui version. A standalone macOS distribution must also include the data folder; Project Generator's default app build does not bundle it automatically.
+The [standalone client](ImguiClient/README.md) uses Dear ImGui with GLFW and OpenGL. Build it from `ImguiClient` using `make Release` or the included macOS Xcode project. It uses ofxOsc directly from an openFrameworks checkout without linking the OF core. See the [build instructions](ImguiClient/README.md) for dependencies and platform details.
 
 When the disconnected client regains focus, it tries the last server that successfully connected. The client remembers that server across launches and leaves any connection attempt already in progress running.
 
@@ -260,12 +245,9 @@ Undo and redo send ordinary parameter changes. They leave files, watches, bindin
 
 ### Joystick input
 
-The ImGui client's **Controller Bindings** window shows the detected joysticks. Builds with SDL support also offer a **Joystick backend** selector. SDL is the default for new setups. Existing GLFW joystick bindings keep GLFW as their default until you choose a backend. The two backends can assign different numbers to physical controls, so switch back to the original backend to use those bindings, or learn them again under the new backend.
+The ImGui client's **Controller Bindings** window shows joysticks detected by SDL2. Relearn any bindings created with GLFW, since the two libraries can assign different control numbers.
 
 To try a controller, connect it before or after launching the client and confirm it appears in **Controller Bindings**. Connect to a RemoteUI server and click a numeric parameter label to learn an axis, or click a Boolean parameter label to learn a button. Move the axis most of its travel or press the button, then use the same control again to check that the parameter responds.
-
-For a generated standalone client, add `ofxSDLController` to the project, install SDL2 for the target architecture, and define `OFX_REMOTEUI_USE_SDL` for the whole client target. The workspace's `Projects/ofxRemoteUIClient` Xcode and Make builds already enable the addon. On macOS they use the static SDL2 library and headers in `ImguiClient/vendor/SDL2`, so the app does not need a Homebrew SDL runtime. The Xcode Release configuration builds a universal app for Intel and Apple Silicon; Debug builds for the native architecture. See [the SDL2 README](ImguiClient/vendor/SDL2/README.md) for its version, build details and instructions for separately generated macOS clients. On Debian/Ubuntu, install `libsdl2-dev` for the Make build; that build needs the linked SDL runtime at launch.
-
 
 ## Web-based Interface
 
@@ -374,7 +356,7 @@ The new file format is proper XML with a root node, it's more human readable, it
 
 ofxRemoteUI is made available under the [MIT](http://opensource.org/licenses/MIT) license.
 
-The ImGui client includes [Dear ImGui](https://github.com/ocornut/imgui), created by Omar Cornut and contributors. Thank you to Omar and everyone who contributes to Dear ImGui! It is distributed under the MIT license; its copyright and permission notice is included in [libs/imgui/LICENSE.txt](libs/imgui/LICENSE.txt). When distributing the client, include that notice with the distribution.
+The ImGui client includes [Dear ImGui](https://github.com/ocornut/imgui), created by Omar Cornut and contributors. Thank you to Omar and everyone who contributes to Dear ImGui! It is distributed under the MIT license; its copyright and permission notice is included in [ImguiClient/libs/imgui/LICENSE.txt](ImguiClient/libs/imgui/LICENSE.txt). When distributing the client, include that notice with the distribution.
 
 The ImGui client uses the [Rubik font](https://github.com/googlefonts/rubik), by the Rubik Project Authors, under the SIL Open Font License 1.1. The font license is included in [ImguiClient/bin/data/fonts/OFL-Rubik.txt](ImguiClient/bin/data/fonts/OFL-Rubik.txt).
 

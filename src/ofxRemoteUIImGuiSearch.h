@@ -1,6 +1,11 @@
 #pragma once
 
-#include "ofUtils.h"
+#if __has_include(<utf8.h>)
+#include <utf8.h>
+#else
+#include <utf8cpp/utf8.h>
+#endif
+#include <iterator>
 
 #include <algorithm>
 #include <limits>
@@ -64,11 +69,14 @@ private:
 		if (hasNonAscii(text)) {
 			std::string result;
 			result.reserve(text.size());
-			for (auto codepoint : ofUTF8Iterator(text)) {
+			auto it = text.begin();
+			const auto end = utf8::find_invalid(it, text.end());
+			while (it != end) {
+				auto codepoint = utf8::next(it, end);
 				if (codepoint <= static_cast<uint32_t>((std::numeric_limits<wchar_t>::max)())) {
 					codepoint = std::tolower(static_cast<wchar_t>(codepoint), unicodeLocale());
 				}
-				ofUTF8Append(result, codepoint);
+				utf8::append(codepoint, std::back_inserter(result));
 			}
 			if (!result.empty()) return result;
 		}

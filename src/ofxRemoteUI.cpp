@@ -9,13 +9,14 @@
 #include "ofxRemoteUI.h"
 #include <iostream>
 #include <stdlib.h>
+#include <cstring>
 #include "uriencode.h"
 #include <sstream>
 
 #ifdef _WIN32
+#include <winsock2.h>
 #include <windows.h>
 #include <iphlpapi.h>
-#include <WinSock2.h>
 #pragma comment(lib, "iphlpapi.lib")
 #endif
 
@@ -348,7 +349,7 @@ void ofxRemoteUI::updateParamFromDecodedMessage(const ofxOscMessage & m, Decoded
 		case COLOR_ARG:
 			p.type = REMOTEUI_PARAM_COLOR;
 			if(m.getNumArgs() == 1){ //hex rgba encoded in one single int - vezér style
-				#ifdef OF_AVAILABLE
+				#if defined(OF_AVAILABLE) || defined(REMOTEUI_OF_OSC)
 				std::uint32_t rgba = m.getArgAsRgbaColor(arg); arg++;
 				#else
 				std::uint32_t rgba = m.getArgAsInt32(arg); arg++;

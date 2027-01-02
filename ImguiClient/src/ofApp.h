@@ -1,6 +1,10 @@
 #pragma once
 
-#include "ofMain.h"
+#include "imgui.h"
+#include <algorithm>
+#include <cmath>
+#include <string>
+#include <vector>
 #include "ofxRemoteUIClient.h"
 #include "ofxRemoteUIImGuiSearch.h"
 #include "ofxRemoteUIClient_ImGui.h"
@@ -14,38 +18,28 @@
 #include <unordered_set>
 #include <chrono>
 
-struct ImVec2;
-
-class ofApp : public ofBaseApp {
+class ofApp {
 public:
-	void setup() override;
-	void update() override;
-	void draw() override;
-	void exit() override;
-	void dragEvent(ofDragInfo dragInfo) override;
-	void keyPressed(int) override { invalidateView(); }
-	void keyReleased(int) override { invalidateView(); }
-	void mouseMoved(int, int) override { invalidateView(); }
-	void mouseDragged(int, int, int) override { invalidateView(); }
-	void mousePressed(int, int, int) override { invalidateView(); }
-	void mouseReleased(int, int, int) override { invalidateView(); }
-	void mouseScrolled(int, int, float, float) override { invalidateView(); }
-	void mouseEntered(int, int) override { invalidateView(); }
-	void mouseExited(int, int) override { invalidateView(); }
-	void windowResized(int, int) override { invalidateView(); }
+	bool setup(GLFWwindow *window);
+	void update(float dt);
+	void draw();
+	void exit();
+	void openFile(const std::string &path);
+	void invalidateView() { viewDirty = true; lastActivity = std::chrono::steady_clock::now(); }
 
 private:
-	void invalidateView() { viewDirty = true; lastActivity = std::chrono::steady_clock::now(); }
-	enum class ViewRenderMode { Skip, ReuseCache, RenderToCache, RenderDirectly };
-	ViewRenderMode prepareViewRender();
+	GLFWwindow *window = nullptr;
+	bool drawing = false;
+	bool shouldRender();
+	bool continuousDrawing = false;
+	float frameRate = 0;
 	void updateViewInteraction();
-	ofFbo cachedView;
 	bool viewDirty = true;
 	bool viewHasWatchedParams = false;
 	std::chrono::steady_clock::time_point lastViewRender{};
 	static void clientCallback(RemoteUIClientCallBackArg arg);
 	void onClientEvent(const RemoteUIClientCallBackArg &arg);
-	ofRectangle drawParameterPanel();
+	void drawParameterPanel();
 	int minimumWindowWidth = 0;
 	int appliedMinimumWidth = 0;
 	struct Snapshot {
@@ -124,8 +118,9 @@ private:
 	enum class TimelineDrag { None, Keys, SelectionBox, IncomingHandle, OutgoingHandle, Playhead };
 	TimelineDrag timelineDrag = TimelineDrag::None;
 	std::size_t timelineDragHandleKey = 0;
-	glm::vec2 timelineDragOrigin{};
-	std::vector<glm::dvec2> timelineDragKeyPositions;
+	ImVec2 timelineDragOrigin{};
+	struct KeyPosition { double x, y; };
+	std::vector<KeyPosition> timelineDragKeyPositions;
 	double timelineDragValueMin = 0, timelineDragValueMax = 1;
 	void updateControllers(float dt);
 	void applyControllerInput(const std::string &name, const ControllerBindings::Input &event);
@@ -207,7 +202,8 @@ private:
 	bool colorParamsUseHsv = false;
 	bool showAbout = false;
 	bool aboutIconLoaded = false;
-	ofTexture aboutIcon;
+	unsigned int aboutIcon = 0;
+	void loadAboutIcon();
 	bool showStyleEditor = false;
 	bool showImGuiDemo = false;
 	bool showMetricsWindow = false;

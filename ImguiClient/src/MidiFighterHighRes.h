@@ -6,7 +6,7 @@ namespace MidiFighterHighRes {
 struct Message { int channel; int control; float value; };
 
 // RtMidi supplies the complete SysEx frame, including the three-byte
-// manufacturer ID and F7. The payload channel is zero-based; ofxMidi uses 1-16.
+// manufacturer ID and F7. The payload channel is zero-based; the client uses 1-16.
 inline bool decode(const std::vector<unsigned char> &bytes, Message &message) {
     if (bytes.size() != 10 || bytes[0] != 0xF0 || bytes[1] != 0x00 ||
         bytes[2] != 0x01 || bytes[3] != 0x79 || bytes[4] != 0x06 ||

@@ -34,6 +34,7 @@
 #include <algorithm>
 #include <stdexcept>
 #include <assert.h>
+#include <atomic>
 #include <signal.h>
 #include <math.h>
 #include <errno.h>
@@ -315,7 +316,7 @@ class SocketReceiveMultiplexer::Implementation{
 	std::vector< std::pair< PacketListener*, UdpSocket* > > socketListeners_;
 	std::vector< AttachedTimerListener > timerListeners_;
 
-	volatile bool break_;
+	std::atomic<bool> break_{false};
 	int breakPipe_[2]; // [0] is the reader descriptor and [1] the writer
 
 	double GetCurrentTimeMs() const
@@ -415,7 +416,7 @@ public:
 			timerQueue_.push_back( std::make_pair( currentTimeMs + i->initialDelayMs, *i ) );
 		std::sort( timerQueue_.begin(), timerQueue_.end(), CompareScheduledTimerCalls );
 
-		const int MAX_BUFFER_SIZE = 4098;
+		const int MAX_BUFFER_SIZE = 65536;
 		char *data = new char[ MAX_BUFFER_SIZE ];
 		IpEndpointName remoteEndpoint;
 
@@ -436,7 +437,8 @@ public:
 				timeoutPtr = &timeout;
 			}
 
-			if( select( fdmax + 1, &tempfds, 0, 0, timeoutPtr ) < 0 && errno != EINTR ){
+			if( select( fdmax + 1, &tempfds, 0, 0, timeoutPtr ) < 0 ){
+				if (errno == EINTR) continue;
    				throw std::runtime_error("select failed\n");
 			}
 
@@ -444,6 +446,7 @@ public:
 				// clear pending data from the asynchronous break pipe
 				char c;
 				read( breakPipe_[0], &c, 1 );
+				break; // Shutdown can be requested before Run() starts.
 			}
 			
 			if( break_ )
@@ -490,7 +493,6 @@ public:
 
     void AsynchronousBreak()
 	{
-		break_ = true;
 
 		// Send a termination message to the asynchronous break pipe, so select() will return
 		write( breakPipe_[1], "!", 1 );

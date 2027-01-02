@@ -1,3 +1,4 @@
+#include <GLFW/glfw3.h>
 #include "ofxRemoteUIImGuiStyle.h"
 #include "ofApp.h"
 #include "imgui.h"
@@ -161,7 +162,7 @@ static void dragRemixSlot(ImGuiID server, int slot) {
 	}
 }
 
-ofRectangle ofApp::drawParameterPanel() {
+void ofApp::drawParameterPanel() {
 	const ImGuiViewport *viewport = ImGui::GetMainViewport();
 	ImGui::SetNextWindowViewport(viewport->ID);
 	ImGui::SetNextWindowPos(viewport->WorkPos);
@@ -172,7 +173,7 @@ ofRectangle ofApp::drawParameterPanel() {
 	if (!windowVisible) {
 		finishRemix();
 		ImGui::End();
-		return {};
+		return;
 	}
 	const float topScale = parameterFontScale(rowHeight);
 	const float topFontSize = ImGui::GetStyle().FontSizeBase * topScale;
@@ -239,11 +240,11 @@ ofRectangle ofApp::drawParameterPanel() {
 	ImGui::PopStyleVar();
 	ImGui::PopFont();
 	if (highlightChangesSinceLoad && !changedSinceLoad.empty())
-		changedHighlightPulse = .5f + .5f * std::sin(ofGetElapsedTimef() * 2.f * 3.14159265f);
+		changedHighlightPulse = .5f + .5f * std::sin(static_cast<float>(glfwGetTime()) * 2.f * 3.14159265f);
 	const auto server = bindingServer();
 	auto &collapsedGroups = collapsedGroupsByServer[server];
 	const auto serverTimelines = floatTimelines.find(server);
-	const float groupAnimationNow = ofGetElapsedTimef();
+	const float groupAnimationNow = static_cast<float>(glfwGetTime());
 	for (auto it = groupToggleTimes.begin(); it != groupToggleTimes.end();) {
 		if (groupAnimationNow - it->second >= groupAnimationDuration) it = groupToggleTimes.erase(it);
 		else ++it;
@@ -289,15 +290,16 @@ ofRectangle ofApp::drawParameterPanel() {
 	ImGui::SameLine(0.f, sectionGap);
 	ImGui::BeginChild("client-status", ImVec2(statsWidth, topSectionHeight), ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoScrollbar);
 	ImGui::TextUnformatted("Stats");
-	ImGui::SetItemTooltip("An orange dot means this is a fresh render of the window");
+	ImGui::SetItemTooltip("An orange dot means the window is redrawing continuously");
 	ImGui::SameLine(0.f, std::round(4.f * topScale));
 	const float dotSize = 2.f * std::max(2.f, std::round(2.5f * topScale));
 	const float titleHeight = ImGui::GetTextLineHeight();
 	const ImVec2 dotPosition = ImGui::GetCursorScreenPos();
 	ImGui::Dummy(ImVec2(dotSize, titleHeight));
-	const ofRectangle renderIndicator = ImGui::IsItemVisible()
-		? ofRectangle(dotPosition.x, dotPosition.y + (titleHeight - dotSize) * .5f, dotSize, dotSize)
-		: ofRectangle{};
+	if (continuousDrawing && ImGui::IsItemVisible()) {
+		ImGui::GetWindowDrawList()->AddCircleFilled({dotPosition.x + dotSize * .5f, dotPosition.y + titleHeight * .5f},
+			dotSize * .5f, IM_COL32(255, 150, 0, 128));
+	}
 	ImGui::PushFont(nullptr, statsFontSize);
 	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ImGui::GetStyle().ItemSpacing.x, 0.f));
 	ImVec4 statusTextColor = ImGui::GetStyleColorVec4(ImGuiCol_Text);
@@ -318,7 +320,7 @@ ofRectangle ofApp::drawParameterPanel() {
 		ImGui::TextUnformatted(total.c_str());
 		ImGui::TextUnformatted(modified.c_str());
 	}
-	ImGui::Text("fps: %.0f", ofGetFrameRate());
+	ImGui::Text("fps: %.0f", frameRate);
 	ImGui::PopStyleColor();
 	ImGui::PopStyleVar();
 	ImGui::PopFont();
@@ -457,7 +459,7 @@ ofRectangle ofApp::drawParameterPanel() {
 			bool drawContent = hasContent;
 			bool animationChild = false;
 			if (animating) {
-				const float progress = ofClamp((groupAnimationNow - animation->second) / groupAnimationDuration, 0.f, 1.f);
+				const float progress = std::clamp((groupAnimationNow - animation->second) / groupAnimationDuration, 0.f, 1.f);
 				constexpr float curveStrength = 1.25f;
 				const float eased = .5f + .5f * std::tanh((2.f * progress - 1.f) * curveStrength) / std::tanh(curveStrength);
 				const float fraction = collapsing ? 1.f - eased : eased;
@@ -544,7 +546,7 @@ ofRectangle ofApp::drawParameterPanel() {
 		const bool listeningForBinding = controllers.learning.has_value();
 		const ImVec4 popupBg = ImGui::GetStyle().Colors[ImGuiCol_PopupBg];
 		if (listeningForBinding) {
-			const float pulse = .5f + .5f * std::sin(ofGetElapsedTimef() * 2.f * 3.14159265f);
+			const float pulse = .5f + .5f * std::sin(static_cast<float>(glfwGetTime()) * 2.f * 3.14159265f);
 			const float redBlend = .15f * pulse;
 			ImGui::PushStyleColor(ImGuiCol_PopupBg, ImVec4(
 				popupBg.x * (1.f - redBlend) + redBlend,
@@ -692,7 +694,6 @@ ofRectangle ofApp::drawParameterPanel() {
 	ImGui::EndChild();
 	ImGui::PopFont();
 	ImGui::End();
-	return renderIndicator;
 }
 
 void ofApp::drawSlots(float cellSize, float gap, size_t paramCount) {
@@ -864,7 +865,7 @@ void ofApp::drawGroupHeader(const std::string &name, const RemoteUIParam &param,
 	const bool filtering = filterBuffer[0] != '\0';
 	if (ImGui::Button("##toggle-group", ImVec2(titleWidth, height)) && !filtering) {
 		if (collapsedGroups.count(group)) collapsedGroups.erase(group); else collapsedGroups.insert(group);
-		groupToggleTimes[group] = ofGetElapsedTimef();
+		groupToggleTimes[group] = static_cast<float>(glfwGetTime());
 		saveCollapsedGroups();
 	}
 	if (ImGui::BeginPopupContextItem("group-context")) {
@@ -1029,7 +1030,7 @@ void ofApp::drawParameter(const std::string &name, const RemoteUIParam &p, const
 		} else if (tracking) {
 			if (io.KeyAlt || relativeSliderTracking) {
 				relativeSliderTracking = true;
-				virtualSliderMouseX = ofClamp(virtualSliderMouseX + io.MouseDelta.x * (io.KeyAlt ? .01f : 1.f), controlStartX, controlStartX + controlWidth);
+				virtualSliderMouseX = std::clamp(virtualSliderMouseX + io.MouseDelta.x * (io.KeyAlt ? .01f : 1.f), controlStartX, controlStartX + controlWidth);
 				io.MousePos.x = virtualSliderMouseX;
 			} else {
 				virtualSliderMouseX = realMouseX;
@@ -1159,10 +1160,10 @@ void ofApp::drawParameter(const std::string &name, const RemoteUIParam &p, const
 			ImGui::SetCursorPosX(ImGui::GetCursorPosX() + leftInset);
 			if (drawControlAtHeight(colorHeight, rowPos.y + inset, [&] { return drawColorEditor(color, controlWidth - leftInset, colorParamsUseHsv); })) {
 				auto &changed = edited.emplace(p);
-				changed.redVal = (unsigned char)(ofClamp(color[0], 0.f, 1.f) * 255.f + .5f);
-				changed.greenVal = (unsigned char)(ofClamp(color[1], 0.f, 1.f) * 255.f + .5f);
-				changed.blueVal = (unsigned char)(ofClamp(color[2], 0.f, 1.f) * 255.f + .5f);
-				changed.alphaVal = (unsigned char)(ofClamp(color[3], 0.f, 1.f) * 255.f + .5f);
+				changed.redVal = (unsigned char)(std::clamp(color[0], 0.f, 1.f) * 255.f + .5f);
+				changed.greenVal = (unsigned char)(std::clamp(color[1], 0.f, 1.f) * 255.f + .5f);
+				changed.blueVal = (unsigned char)(std::clamp(color[2], 0.f, 1.f) * 255.f + .5f);
+				changed.alphaVal = (unsigned char)(std::clamp(color[3], 0.f, 1.f) * 255.f + .5f);
 			}
 			// Lay out the color controls on their own line before reserving the full row.
 			ImGui::SetCursorScreenPos(rowPos);
@@ -1185,11 +1186,11 @@ void ofApp::drawParameter(const std::string &name, const RemoteUIParam &p, const
 	const float r = p.a ? p.r / 255.f : .5f, g = p.a ? p.g / 255.f : .5f, b = p.a ? p.b / 255.f : .5f;
 	float highlightPulse = 0.f;
 	if (blinkBinding) {
-		highlightPulse = .5f + .5f * std::sin((boundBlinkUntil - ofGetElapsedTimef()) * 3.14159265f * 2.f);
+		highlightPulse = .5f + .5f * std::sin((boundBlinkUntil - static_cast<float>(glfwGetTime())) * 3.14159265f * 2.f);
 		ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.f, 1.f, 1.f, 1.f));
 	} else if (temporaryHighlight) { //shows a param is different than what it was
 		// Pulse between white and a light tint of the parameter color.
-		highlightPulse = .5f + .5f * std::sin(3.0f * ofGetElapsedTimef() * 3.14159265f);
+		highlightPulse = .5f + .5f * std::sin(3.0f * static_cast<float>(glfwGetTime()) * 3.14159265f);
 		ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.f - .3f * (1.f - r) * highlightPulse, 1.f - .3f * (1.f - g) * highlightPulse, 1.f - .3f * (1.f - b) * highlightPulse, 1.f));
 	}
 	const ImVec2 labelPos = ImGui::GetCursorScreenPos();
@@ -1256,7 +1257,7 @@ void ofApp::drawParameter(const std::string &name, const RemoteUIParam &p, const
 		drawList->AddText(nullptr, 0.f, ImVec2(textLeft, textY), ImGui::GetColorU32(ImGuiCol_Text),
 			name.c_str(), name.c_str() + name.size(), 0.f, &textClip);
 	}
-	if (missingFromPreset && std::sin(ofGetElapsedTimef() * 3.14159265f * 4.f) >= 0.f) {
+	if (missingFromPreset && std::sin(static_cast<float>(glfwGetTime()) * 3.14159265f * 4.f) >= 0.f) {
 		drawList->PushClipRect(ImVec2(labelPos.x - halfSpacing, windowPos.y), ImVec2(clipRight, windowPos.y + windowSize.y), true);
 		const float x = labelRight - warningSize, y = textY;
 		const ImU32 yellow = IM_COL32(255, 195, 32, 255), dark = IM_COL32(35, 30, 15, 255);
@@ -1281,7 +1282,7 @@ void ofApp::drawParameter(const std::string &name, const RemoteUIParam &p, const
 		const float radius = lineHeight * .15f;
 		const float watchX = showChangeMarker ? markerX - markerRadius - markerGap - radius : labelPos.x - radius;
 		const ImVec2 center(watchX, markerY);
-		const float pulse = .5f + .5f * std::sin(ofGetElapsedTimef() * 10.f);
+		const float pulse = .5f + .5f * std::sin(static_cast<float>(glfwGetTime()) * 10.f);
 		const ImU32 starColor = ImGui::GetColorU32(ImVec4(.35f + .55f * r, .35f + .55f * g, .35f + .55f * b, pulse));
 		drawList->AddCircleFilled(center, radius, starColor, 10);
 	}
@@ -1404,7 +1405,7 @@ void ofApp::drawParameterDetails(const std::string &name, const RemoteUIParam &p
 	const auto baseline = changeBaseline.find(name);
 	const bool changed = baseline != changeBaseline.end() && p.type == baseline->second.type && !sameParameterValue(p, baseline->second);
 	if(changed){
-		string tt = "Original Value: " + baseline->second.getValueAsString();
+		std::string tt = "Original Value: " + baseline->second.getValueAsString();
 		ImGui::TextUnformatted(tt.c_str());
 	}
 

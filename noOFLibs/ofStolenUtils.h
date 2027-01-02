@@ -24,7 +24,9 @@
 
 static inline int ofToInt(const std::string& intString);
 static inline float ofToFloat(const std::string& floatString);
-static inline float ofClamp(float value, float min, float max) ;
+static inline float ofClamp(float value, float min, float max) {
+	return value < min ? min : value > max ? max : value;
+}
 
 
 template <class T>

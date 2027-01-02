@@ -29,10 +29,10 @@
 	#define RLOG_WARNING		(ofLogWarning("ofxRemoteUI"))
 	#define RLOG_VERBOSE		(ofLogVerbose("ofxRemoteUI"))
 #else
-	#define RLOG_NOTICE		(cout << endl) //TODO!
-	#define RLOG_ERROR		(cout << endl)
-	#define RLOG_WARNING		(cout << endl)
-	#define RLOG_VERBOSE		(cout << endl)
+	#define RLOG_NOTICE		(std::cout << std::endl) //TODO!
+	#define RLOG_ERROR		(std::cout << std::endl)
+	#define RLOG_WARNING		(std::cout << std::endl)
+	#define RLOG_VERBOSE		(std::cout << std::endl)
 #endif
 
 

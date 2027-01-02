@@ -54,7 +54,8 @@ public:
 	string getAddress() const { return address; }
 
 	/// return the remote ip
-	string getRemoteIp() { return remote_host; }
+	string getRemoteHost() const { return remote_host; }
+	string getRemoteIp() { return getRemoteHost(); }
 	/// return the remote port
 	int getRemotePort() { return remote_port; }
 
@@ -91,7 +92,7 @@ private:
 	vector<ofxOscArg*> args;
 
 	string remote_host;
-	int remote_port;
+	int remote_port = 0;
 
 
 };

@@ -7,3 +7,4 @@ OSX Client/src/GitCommitNumber.h
 *.AppImage
 
 ImguiClient/src/BuildCommit.h
+*.dSYM

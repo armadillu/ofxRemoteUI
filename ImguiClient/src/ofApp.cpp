@@ -4,6 +4,8 @@
 #include "imgui.h"
 #include "NativeMacMenu.h"
 #include "NativeMacFileOpen.h"
+#include "ClientPaths.h"
+#include <ctime>
 
 #include <GLFW/glfw3.h>
 
@@ -16,6 +18,13 @@
 namespace {
 using namespace ofAppImGuiHelpers;
 ofApp *activeApp = nullptr;
+
+std::string logTime() {
+	const auto now = std::time(nullptr);
+	char time[16]{};
+	std::strftime(time, sizeof(time), "%H:%M:%S", std::localtime(&now));
+	return time;
+}
 
 int refreshRateForWindow(GLFWwindow *window) {
 	if (!window) return 0;
@@ -43,22 +52,12 @@ int refreshRateForWindow(GLFWwindow *window) {
 }
 }
 
-void ofApp::setup() {
+bool ofApp::setup(GLFWwindow *mainWindow) {
+	window = mainWindow;
 #ifndef _WIN32
 	std::signal(SIGPIPE, SIG_IGN);
 #endif
-#ifdef TARGET_OSX
-	const auto bundledDataPath = ofFilePath::getCurrentExeDirFS() / "../Resources/data";
-	std::error_code dataPathError;
-	if (of::filesystem::is_directory(bundledDataPath, dataPathError)) {
-		ofSetDataPathRoot(ofFilePath::addTrailingSlash(of::filesystem::absolute(bundledDataPath).lexically_normal()));
-	}
-#endif
-	ofSetFrameRate(0); // The client paces frames without openFrameworks' busy-waiting limiter.
 	lastActivity = std::chrono::steady_clock::now();
-	ofSetEscapeQuitsApp(false);
-	ofSetVerticalSync(true);
-	ofSetBackgroundAuto(true);
 	activeApp = this;
 	client.setVerbose(false);
 	client.setCallback(&ofApp::clientCallback);
@@ -66,10 +65,11 @@ void ofApp::setup() {
 	loadCollapsedGroups();
 	loadSlots();
 	loadFloatTimelines();
-	if (!gui.setup()) {
+	if (!gui.setup(window)) {
 		status = "ImGui GLFW/OpenGL initialization failed";
-		ofLogError("ofApp") << status;
-		return;
+		std::cerr << status << std::endl;
+		activeApp = nullptr;
+		return false;
 	}
 	applyWindowColor(windowColor);
 	applyWindowOpacity();
@@ -123,15 +123,14 @@ void ofApp::setup() {
 	#endif
 	appHadFocus = gui.hasFocus();
 	connectTo(host, port);
+	return true;
 }
 
-void ofApp::update() {
-
-	const float dt = ofGetLastFrameTime();
+void ofApp::update(float dt) {
+	if (dt > 0.001f) frameRate += (1.f / dt - frameRate) * (frameRate ? .1f : 1.f);
 	monitorRefreshPoll += dt;
 	if (monitorRefreshPoll >= .5f) {
 		monitorRefreshPoll = 0.f;
-		auto *window = static_cast<GLFWwindow *>(ofGetWindowPtr()->getWindowContext());
 		const int reportedRate = refreshRateForWindow(window);
 		const int rate = reportedRate > 0 ? reportedRate : 60;
 		monitorFrameRate = rate;
@@ -145,10 +144,7 @@ void ofApp::update() {
 		updateChangedParameter(name);
 	}
 	#ifdef TARGET_OSX
-	for (const auto &path : NativeMacFileOpen::takePending()) {
-		if (ofToLower(ofFilePath::getFileExt(path)) == "ctrlbind") importControllerBindings(path);
-		else queuePresetFile(path);
-	}
+	for (const auto &path : NativeMacFileOpen::takePending()) openFile(path);
 	#endif
 	if (receivedFullSync && client.isReadyToSend() && !pendingPresetFiles.empty()) {
 		auto files = std::move(pendingPresetFiles);
@@ -167,7 +163,7 @@ void ofApp::update() {
 	if (appFocused && !appHadFocus) {
 		invalidateView();
 		if (!client.isReadyToSend() && !lastConnectedHost.empty()) {
-			ofLogNotice("ofxRemoteUIClient") << "Reconnecting on focus to " << lastConnectedHost << ":" << lastConnectedPort;
+			std::cerr << "[Notice] ofxRemoteUIClient: " << "Reconnecting on focus to " << lastConnectedHost << ":" << lastConnectedPort << std::endl;
 			connectTo(lastConnectedHost, lastConnectedPort);
 		}
 	}
@@ -180,9 +176,9 @@ void ofApp::update() {
 			continuousRefreshTimer = 0.0f;
 		}
 	}
-	if (diffHighlightUntil > 0.0f && ofGetElapsedTimef() >= diffHighlightUntil) { diffParams.clear(); diffHighlightUntil = 0.0f; invalidateView(); }
-	if (missingPresetWarningUntil > 0.f && ofGetElapsedTimef() >= missingPresetWarningUntil) { missingPresetParams.clear(); missingPresetWarningUntil = 0.f; invalidateView(); }
-	if (boundBlinkUntil > 0.0f && ofGetElapsedTimef() >= boundBlinkUntil) { blinkingBoundParams.clear(); boundBlinkUntil = 0.0f; invalidateView(); }
+	if (diffHighlightUntil > 0.0f && static_cast<float>(glfwGetTime()) >= diffHighlightUntil) { diffParams.clear(); diffHighlightUntil = 0.0f; invalidateView(); }
+	if (missingPresetWarningUntil > 0.f && static_cast<float>(glfwGetTime()) >= missingPresetWarningUntil) { missingPresetParams.clear(); missingPresetWarningUntil = 0.f; invalidateView(); }
+	if (boundBlinkUntil > 0.0f && static_cast<float>(glfwGetTime()) >= boundBlinkUntil) { blinkingBoundParams.clear(); boundBlinkUntil = 0.0f; invalidateView(); }
 	updateControllers(dt);
 	#ifdef TARGET_OSX
 	const bool historyEnabled = canReplay();
@@ -239,7 +235,7 @@ void ofApp::drawMenuBar() {
 	}
 	if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_B, menuShortcutFlags)) { showBindings = true; bindingServerFilter.clear(); focusBindings = true; }
 	if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Comma, menuShortcutFlags)) showSettings = !showSettings;
-	if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Q, menuShortcutFlags)) ofExit();
+	if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Q, menuShortcutFlags)) glfwSetWindowShouldClose(window, GLFW_TRUE);
 
 	const float menuScale = parameterFontScale(rowHeight);
 	const ImGuiStyle &menuBaseStyle = ImGui::GetStyle();
@@ -254,7 +250,7 @@ void ofApp::drawMenuBar() {
 		if (ImGui::BeginMenu("File")) {
 			if (ImGui::MenuItem("Open Local Preset...", "Ctrl+O")) choosePresetFile();
 			ImGui::Separator();
-			if (ImGui::MenuItem("Quit", "Ctrl+Q")) ofExit();
+			if (ImGui::MenuItem("Quit", "Ctrl+Q")) glfwSetWindowShouldClose(window, GLFW_TRUE);
 			ImGui::EndMenu();
 		}
 		if (ImGui::BeginMenu("RemoteUI")) {
@@ -319,40 +315,22 @@ void ofApp::drawMenuBar() {
 }
 
 
-ofApp::ViewRenderMode ofApp::prepareViewRender() {
-	if (!gui.isSetup()) return ViewRenderMode::Skip;
-	auto *window = static_cast<GLFWwindow *>(ofGetWindowPtr()->getWindowContext());
-	int width = 0, height = 0;
-	if (window) glfwGetFramebufferSize(window, &width, &height);
-	if (width <= 0 || height <= 0) return ViewRenderMode::Skip;
+bool ofApp::shouldRender() {
 	const auto now = std::chrono::steady_clock::now();
-	const bool detachedWindows = ImGui::GetPlatformIO().Viewports.Size > 1;
-	const bool recentlyActive = now - lastActivity < std::chrono::seconds(1);
-	// Active frames are already redrawn, so draw them straight to the window.
-	// The first inactive frame rebuilds the cache before it can be reused.
-	const bool renderDirectly = recentlyActive || showSettings || detachedWindows || !playingTimelines.empty();
-	if (!renderDirectly && (!cachedView.isAllocated() || cachedView.getWidth() != width || cachedView.getHeight() != height)) {
-		ofFboSettings settings;
-		settings.width = width;
-		settings.height = height;
-		settings.internalformat = GL_RGBA8;
-		settings.useDepth = false;
-		settings.useStencil = false;
-		cachedView.allocate(settings);
-		viewDirty = true;
-	}
+	const bool wasContinuous = continuousDrawing;
+	continuousDrawing = now - lastActivity < std::chrono::seconds(1) || showSettings ||
+		ImGui::GetPlatformIO().Viewports.Size > 1 || !playingTimelines.empty();
 	const bool animated = viewHasWatchedParams || !groupToggleTimes.empty() || controllers.learning ||
 		!diffParams.empty() || !missingPresetParams.empty() || !blinkingBoundParams.empty() ||
 		(highlightChangesSinceLoad && !changedSinceLoad.empty());
 	// Periodic frames keep tooltips, caret blinking and other ImGui timers alive.
 	const auto refreshInterval = animated ? std::chrono::milliseconds(200) : std::chrono::milliseconds(1000);
-	const bool refresh = renderDirectly || viewDirty ||
-		now - lastViewRender >= refreshInterval;
-	if (!refresh && cachedView.isAllocated()) return ViewRenderMode::ReuseCache;
+	// GLFW keeps the last presented frame while idle. OSC and controllers still run.
+	if (!continuousDrawing && !wasContinuous && !viewDirty && now - lastViewRender < refreshInterval) return false;
 	viewDirty = false;
 	lastViewRender = now;
 	viewHasWatchedParams = false;
-	return !renderDirectly && cachedView.isAllocated() ? ViewRenderMode::RenderToCache : ViewRenderMode::RenderDirectly;
+	return true;
 }
 
 void ofApp::updateViewInteraction() {
@@ -373,23 +351,21 @@ void ofApp::updateViewInteraction() {
 }
 
 void ofApp::draw() {
-	const ViewRenderMode mode = prepareViewRender();
-	if (mode == ViewRenderMode::Skip) return;
-	if (mode == ViewRenderMode::ReuseCache) {
-		ofSetColor(255);
-		cachedView.draw(0, ofGetHeight(), ofGetWidth(), -ofGetHeight());
-		return;
-	}
-	const bool cacheFrame = mode == ViewRenderMode::RenderToCache;
-	if (cacheFrame) {
-		cachedView.begin();
-	}
+	// Applying window size limits below can synchronously trigger another resize.
+	if (drawing) return;
+	int width, height;
+	glfwGetFramebufferSize(window, &width, &height);
+	if (width <= 0 || height <= 0 || !shouldRender()) return;
+	drawing = true;
+	glViewport(0, 0, width, height);
+	glClearColor(windowColor[0], windowColor[1], windowColor[2], 1.f);
+	glClear(GL_COLOR_BUFFER_BIT);
 	gui.begin(scrollWheelGain);
 	ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * parameterFontScale(rowHeight));
 	updateViewInteraction();
 	if (ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_DockingEnable) ImGui::DockSpaceOverViewport();
 	drawMenuBar();
-	const ofRectangle renderIndicator = drawParameterPanel();
+	drawParameterPanel();
 	if (showMetricsWindow) ImGui::ShowMetricsWindow(&showMetricsWindow);
 	if (showImGuiDemo) ImGui::ShowDemoWindow(&showImGuiDemo);
 	if (showLogPanel) drawLogPanel();
@@ -416,7 +392,6 @@ void ofApp::draw() {
 	ImGui::PopFont();
 	gui.end();
 	if (minimumWindowWidth != appliedMinimumWidth) {
-		auto *window = static_cast<GLFWwindow *>(ofGetWindowPtr()->getWindowContext());
 		if (window) {
 			appliedMinimumWidth = minimumWindowWidth;
 			// GLFW uses logical window coordinates. Cocoa requires both minimum dimensions.
@@ -427,23 +402,8 @@ void ofApp::draw() {
 				glfwSetWindowSize(window, minimumWindowWidth, height);
 		}
 	}
-	if (!cacheFrame) viewDirty = true;
-	if (cacheFrame) {
-		cachedView.end();
-		ofSetColor(255);
-		cachedView.draw(0, ofGetHeight(), ofGetWidth(), -ofGetHeight());
-	}
-	// Draw over the fresh frame so cached frames never contain the indicator.
-	const ImGuiViewport *viewport = ImGui::GetMainViewport();
-	if (renderIndicator.width > 0.f && viewport->Size.x > 0.f && viewport->Size.y > 0.f) {
-		const float scaleX = ofGetWidth() / viewport->Size.x;
-		const float scaleY = ofGetHeight() / viewport->Size.y;
-		const auto center = renderIndicator.getCenter();
-		ofFill();
-		ofSetColor(255, 150, 0, 128);
-		ofDrawCircle((center.x - viewport->Pos.x) * scaleX, (center.y - viewport->Pos.y) * scaleY, renderIndicator.width * .5f * scaleX);
-		ofSetColor(255);
-	}
+	glfwSwapBuffers(window);
+	drawing = false;
 }
 
 void ofApp::exit() {
@@ -456,6 +416,7 @@ void ofApp::exit() {
 	NativeMacMenu::shutdown();
 	#endif
 	client.disconnect();
+	if (aboutIcon) glDeleteTextures(1, &aboutIcon);
 	gui.shutdown();
 	savePreferences();
 	if (activeApp == this) activeApp = nullptr;
@@ -468,7 +429,7 @@ void ofApp::clientCallback(RemoteUIClientCallBackArg arg) {
 void ofApp::onClientEvent(const RemoteUIClientCallBackArg &arg) {
 	invalidateView();
 	if (arg.action == SERVER_SENT_LOG_LINE) {
-		serverLogLines.push_back(ofGetTimestampString("%H:%M:%S") + " >> " + arg.msg);
+		serverLogLines.push_back(logTime() + " >> " + arg.msg);
 		if (serverLogLines.size() > 300) serverLogLines.erase(serverLogLines.begin(), serverLogLines.begin() + 50);
 		return;
 	}
@@ -494,7 +455,7 @@ void ofApp::onClientEvent(const RemoteUIClientCallBackArg &arg) {
 			if (!receivedFullSync) captureChangeBaseline();
 			receivedFullSync = true;
 			const auto syncCount = client.getAllParamNamesList().size();
-			ofLogNotice("ofxRemoteUIClient") << "Full sync from " << host << ":" << port << ": " << syncCount << " entries";
+			std::cerr << "[Notice] ofxRemoteUIClient: " << "Full sync from " << host << ":" << port << ": " << syncCount << " entries" << std::endl;
 			status = syncCount == 0 ? "Connected · sync completed with zero parameters" : "Connected";
 			if (presetReplyPending) {
 				diffParams.clear();
@@ -508,7 +469,7 @@ void ofApp::onClientEvent(const RemoteUIClientCallBackArg &arg) {
 				}
 				recordEdit(std::move(edit));
 				previousParams.clear();
-				diffHighlightUntil = ofGetElapsedTimef() + presetDiffHighlightDurationSeconds();
+				diffHighlightUntil = static_cast<float>(glfwGetTime()) + presetDiffHighlightDurationSeconds();
 				presetReplyPending = false;
 			}
 			return;
@@ -519,7 +480,7 @@ void ofApp::onClientEvent(const RemoteUIClientCallBackArg &arg) {
 		case SERVER_REPORTS_MISSING_PARAMS_IN_PRESET:
 			missingPresetParams.clear();
 			missingPresetParams.insert(arg.paramList.begin(), arg.paramList.end());
-			missingPresetWarningUntil = ofGetElapsedTimef() + 5.f;
+			missingPresetWarningUntil = static_cast<float>(glfwGetTime()) + 5.f;
 			message = arg.msg + " is missing " + ofToString(arg.paramList.size()) + " parameter(s)";
 			break;
 		case SERVER_SAVED_PRESET:
@@ -567,16 +528,16 @@ void ofApp::onClientEvent(const RemoteUIClientCallBackArg &arg) {
 }
 
 void ofApp::appendLog(const std::string &line) {
-	logLines.push_back(ofGetTimestampString("%H:%M:%S") + "  " + line);
+	logLines.push_back(logTime() + "  " + line);
 	if (logLines.size() > 300) logLines.erase(logLines.begin(), logLines.begin() + 50);
 }
 
 void ofApp::connectTo(const std::string &newHost, int newPort) {
 	client.disconnect();
 	slotServerIP.clear();
-	serverLogLines.push_back(ofGetTimestampString("%H:%M:%S") + " >> ## CLIENT CONNECTING ###################");
+	serverLogLines.push_back(logTime() + " >> ## CLIENT CONNECTING ###################");
 	host = newHost;
-	port = ofClamp(newPort, 1000, 65534);
+	port = std::clamp(newPort, 1000, 65534);
 	portBuffer = port;
 	clearConnectionView();
 	status = "Connecting…";
@@ -594,7 +555,7 @@ void ofApp::connectTo(const std::string &newHost, int newPort) {
 
 void ofApp::disconnectFromServer() {
 	client.disconnect();
-	serverLogLines.push_back(ofGetTimestampString("%H:%M:%S") + " >> ## CLIENT DISCONNECTED ###################");
+	serverLogLines.push_back(logTime() + " >> ## CLIENT DISCONNECTED ###################");
 	status = "Disconnected";
 	clearConnectionView();
 }

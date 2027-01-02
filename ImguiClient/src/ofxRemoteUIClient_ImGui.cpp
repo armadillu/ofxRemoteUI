@@ -1,6 +1,6 @@
-		#include "ofxRemoteUIClient_ImGui.h"
+#include "ofxRemoteUIClient_ImGui.h"
 
-#include "ofMain.h"
+#include <iostream>
 #include "imgui.h"
 #include "imgui_impl_glfw.h"
 #include "imgui_impl_opengl3.h"
@@ -46,7 +46,7 @@ void sanitizeMonitorBounds(GLFWwindow *window) {
 
 bool ofxRemoteUIClient_ImGui::setup(GLFWwindow *window, bool docking, bool multiViewport) {
 	if (contextCreated) return true;
-	mainWindow = window ? window : static_cast<GLFWwindow *>(ofGetWindowPtr()->getWindowContext());
+	mainWindow = window;
 	if (!mainWindow) return false;
 
 	IMGUI_CHECKVERSION();
@@ -54,26 +54,22 @@ bool ofxRemoteUIClient_ImGui::setup(GLFWwindow *window, bool docking, bool multi
 	contextCreated = true;
 
 	ImGuiIO &io = ImGui::GetIO();
-	#ifdef TARGET_OSX
 	static const std::string imguiSettingsPath = ClientPaths::settingsFile("imgui.ini");
 	io.IniFilename = imguiSettingsPath.c_str();
-	#endif
 	// ImGui bakes each weight at the viewport's framebuffer density.
 	auto loadFont = [&](const std::string &path, float fontSize, float vOffset, float ExtraSizeScale) -> ImFont * {
-		const ofBuffer data = ofBufferFromFile(path, true);
-		if (data.size() <= 100) return nullptr;
+		const auto file = ClientPaths::dataDirectory() / path;
+		if (!std::filesystem::is_regular_file(file)) return nullptr;
 		ImFontConfig config;
 		config.OversampleH = config.OversampleV = 1;
 		config.PixelSnapH = true;
 		config.ExtraSizeScale = ExtraSizeScale;
 		config.GlyphOffset.y = vOffset;
-		void *bytes = IM_ALLOC(data.size());
-		std::memcpy(bytes, data.getData(), data.size());
-		return io.Fonts->AddFontFromMemoryTTF(bytes, static_cast<int>(data.size()), fontSize, &config);
+		return io.Fonts->AddFontFromFileTTF(file.string().c_str(), fontSize, &config);
 	};
 	ImFont *regularFont = loadFont("fonts/Rubik-Regular.ttf", ClientStyle::baseFontSize, -1.f, 1.0f);
 	if (!regularFont) {
-		ofLogWarning("ofxRemoteUIImGui") << "Rubik font could not be read; using the embedded vector font";
+		std::cerr << "Cannot load Rubik from " << ClientPaths::dataDirectory() << ", using the embedded font\n";
 		regularFont = io.Fonts->AddFontDefaultVector();
 	}
 	io.FontDefault = regularFont;
