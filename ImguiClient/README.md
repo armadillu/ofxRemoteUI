@@ -19,7 +19,7 @@ make Release
 open bin/ofxRemoteUIClient.app
 ```
 
-The app bundles its fonts and links [SDL2](libs/SDL2/README.md) statically. Keep the matching Release dSYM for crash reports.
+The app bundles its fonts and links [SDL2](libs/SDL2/README.md) statically. Keep the matching Release dSYM for crash reports. Signing uses Hardened Runtime and [ofxRemoteUIClient.entitlements](ofxRemoteUIClient.entitlements): sandbox off, USB and Bluetooth for controllers, network for OSC, and user-selected files for presets. Microphone and camera access are off. Hardened Runtime is required for those microphone and camera denials to take effect on this unsandboxed app. The macOS link line keeps CoreAudio only because RtMidi timestamps MIDI with `AudioGetCurrentHostTime`.
 
 ## Linux
 

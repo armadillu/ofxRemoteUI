@@ -1,334 +1,525 @@
 // !$*UTF8*$!
 {
 	archiveVersion = 1;
-	classes = {};
+	classes = {
+	};
 	objectVersion = 56;
 	objects = {
-		A10000000000000000000001 /* AboutIcon.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = "AboutIcon.cpp"; path = "src/AboutIcon.cpp"; sourceTree = SOURCE_ROOT; };
+
+/* Begin PBXBuildFile section */
 		A10000000000000000000002 /* AboutIcon.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000001 /* AboutIcon.cpp */; };
-		A10000000000000000000003 /* AboutIconData.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = "AboutIconData.h"; path = "src/AboutIconData.h"; sourceTree = SOURCE_ROOT; };
-		A10000000000000000000004 /* ClientJson.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = "ClientJson.h"; path = "src/ClientJson.h"; sourceTree = SOURCE_ROOT; };
-		A10000000000000000000005 /* ClientPaths.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = "ClientPaths.cpp"; path = "src/ClientPaths.cpp"; sourceTree = SOURCE_ROOT; };
 		A10000000000000000000006 /* ClientPaths.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000005 /* ClientPaths.cpp */; };
-		A10000000000000000000007 /* ClientPaths.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = "ClientPaths.h"; path = "src/ClientPaths.h"; sourceTree = SOURCE_ROOT; };
-		A10000000000000000000008 /* ClientStyle.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = "ClientStyle.h"; path = "src/ClientStyle.h"; sourceTree = SOURCE_ROOT; };
-		A10000000000000000000009 /* ControllerBindings.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = "ControllerBindings.cpp"; path = "src/ControllerBindings.cpp"; sourceTree = SOURCE_ROOT; };
 		A1000000000000000000000A /* ControllerBindings.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000009 /* ControllerBindings.cpp */; };
-		A1000000000000000000000B /* ControllerBindings.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = "ControllerBindings.h"; path = "src/ControllerBindings.h"; sourceTree = SOURCE_ROOT; };
-		A1000000000000000000000C /* FloatTimeline.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = "FloatTimeline.h"; path = "src/FloatTimeline.h"; sourceTree = SOURCE_ROOT; };
-		A1000000000000000000000D /* MacDialogs.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; name = "MacDialogs.mm"; path = "src/MacDialogs.mm"; sourceTree = SOURCE_ROOT; };
 		A1000000000000000000000E /* MacDialogs.mm in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000000D /* MacDialogs.mm */; };
-		A1000000000000000000000F /* MidiFighterHighRes.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = "MidiFighterHighRes.h"; path = "src/MidiFighterHighRes.h"; sourceTree = SOURCE_ROOT; };
-		A10000000000000000000010 /* NativeMacFileOpen.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = "NativeMacFileOpen.h"; path = "src/NativeMacFileOpen.h"; sourceTree = SOURCE_ROOT; };
-		A10000000000000000000011 /* NativeMacMenu.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = "NativeMacMenu.cpp"; path = "src/NativeMacMenu.cpp"; sourceTree = SOURCE_ROOT; };
 		A10000000000000000000012 /* NativeMacMenu.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000011 /* NativeMacMenu.cpp */; };
-		A10000000000000000000013 /* NativeMacMenu.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = "NativeMacMenu.h"; path = "src/NativeMacMenu.h"; sourceTree = SOURCE_ROOT; };
-		A10000000000000000000014 /* main.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = "main.cpp"; path = "src/main.cpp"; sourceTree = SOURCE_ROOT; };
 		A10000000000000000000015 /* main.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000014 /* main.cpp */; };
-		A10000000000000000000016 /* ofApp.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = "ofApp.cpp"; path = "src/ofApp.cpp"; sourceTree = SOURCE_ROOT; };
 		A10000000000000000000017 /* ofApp.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000016 /* ofApp.cpp */; };
-		A10000000000000000000018 /* ofApp.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = "ofApp.h"; path = "src/ofApp.h"; sourceTree = SOURCE_ROOT; };
-		A10000000000000000000019 /* ofAppImGuiHelpers.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = "ofAppImGuiHelpers.cpp"; path = "src/ofAppImGuiHelpers.cpp"; sourceTree = SOURCE_ROOT; };
 		A1000000000000000000001A /* ofAppImGuiHelpers.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000019 /* ofAppImGuiHelpers.cpp */; };
-		A1000000000000000000001B /* ofAppImGuiHelpers.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = "ofAppImGuiHelpers.h"; path = "src/ofAppImGuiHelpers.h"; sourceTree = SOURCE_ROOT; };
-		A1000000000000000000001C /* ofAppPanels.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = "ofAppPanels.cpp"; path = "src/ofAppPanels.cpp"; sourceTree = SOURCE_ROOT; };
 		A1000000000000000000001D /* ofAppPanels.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000001C /* ofAppPanels.cpp */; };
-		A1000000000000000000001E /* ofAppParameterUi.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = "ofAppParameterUi.cpp"; path = "src/ofAppParameterUi.cpp"; sourceTree = SOURCE_ROOT; };
 		A1000000000000000000001F /* ofAppParameterUi.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000001E /* ofAppParameterUi.cpp */; };
-		A10000000000000000000020 /* ofAppState.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = "ofAppState.cpp"; path = "src/ofAppState.cpp"; sourceTree = SOURCE_ROOT; };
 		A10000000000000000000021 /* ofAppState.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000020 /* ofAppState.cpp */; };
-		A10000000000000000000022 /* ofxRemoteUIClient_ImGui.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = "ofxRemoteUIClient_ImGui.cpp"; path = "src/ofxRemoteUIClient_ImGui.cpp"; sourceTree = SOURCE_ROOT; };
 		A10000000000000000000023 /* ofxRemoteUIClient_ImGui.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000022 /* ofxRemoteUIClient_ImGui.cpp */; };
-		A10000000000000000000024 /* ofxRemoteUIClient_ImGui.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = "ofxRemoteUIClient_ImGui.h"; path = "src/ofxRemoteUIClient_ImGui.h"; sourceTree = SOURCE_ROOT; };
-		A10000000000000000000025 /* Client */ = {isa = PBXGroup; children = (
-			A10000000000000000000001 /* AboutIcon.cpp */,
-			A10000000000000000000003 /* AboutIconData.h */,
-			A10000000000000000000004 /* ClientJson.h */,
-			A10000000000000000000005 /* ClientPaths.cpp */,
-			A10000000000000000000007 /* ClientPaths.h */,
-			A10000000000000000000008 /* ClientStyle.h */,
-			A10000000000000000000009 /* ControllerBindings.cpp */,
-			A1000000000000000000000B /* ControllerBindings.h */,
-			A1000000000000000000000C /* FloatTimeline.h */,
-			A1000000000000000000000D /* MacDialogs.mm */,
-			A1000000000000000000000F /* MidiFighterHighRes.h */,
-			A10000000000000000000010 /* NativeMacFileOpen.h */,
-			A10000000000000000000011 /* NativeMacMenu.cpp */,
-			A10000000000000000000013 /* NativeMacMenu.h */,
-			A10000000000000000000014 /* main.cpp */,
-			A10000000000000000000016 /* ofApp.cpp */,
-			A10000000000000000000018 /* ofApp.h */,
-			A10000000000000000000019 /* ofAppImGuiHelpers.cpp */,
-			A1000000000000000000001B /* ofAppImGuiHelpers.h */,
-			A1000000000000000000001C /* ofAppPanels.cpp */,
-			A1000000000000000000001E /* ofAppParameterUi.cpp */,
-			A10000000000000000000020 /* ofAppState.cpp */,
-			A10000000000000000000022 /* ofxRemoteUIClient_ImGui.cpp */,
-			A10000000000000000000024 /* ofxRemoteUIClient_ImGui.h */,
-		); name = "Client"; sourceTree = "<group>"; };
-		A10000000000000000000026 /* RemoteParam.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = "RemoteParam.cpp"; path = "../src/RemoteParam.cpp"; sourceTree = SOURCE_ROOT; };
 		A10000000000000000000027 /* RemoteParam.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000026 /* RemoteParam.cpp */; };
-		A10000000000000000000028 /* RemoteParam.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = "RemoteParam.h"; path = "../src/RemoteParam.h"; sourceTree = SOURCE_ROOT; };
-		A10000000000000000000029 /* ofExistsTest.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = "ofExistsTest.h"; path = "../src/ofExistsTest.h"; sourceTree = SOURCE_ROOT; };
-		A1000000000000000000002A /* ofxRemoteUI.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = "ofxRemoteUI.cpp"; path = "../src/ofxRemoteUI.cpp"; sourceTree = SOURCE_ROOT; };
 		A1000000000000000000002B /* ofxRemoteUI.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000002A /* ofxRemoteUI.cpp */; };
-		A1000000000000000000002C /* ofxRemoteUI.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = "ofxRemoteUI.h"; path = "../src/ofxRemoteUI.h"; sourceTree = SOURCE_ROOT; };
-		A1000000000000000000002D /* ofxRemoteUIClient.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = "ofxRemoteUIClient.cpp"; path = "../src/ofxRemoteUIClient.cpp"; sourceTree = SOURCE_ROOT; };
 		A1000000000000000000002E /* ofxRemoteUIClient.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000002D /* ofxRemoteUIClient.cpp */; };
-		A1000000000000000000002F /* ofxRemoteUIClient.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = "ofxRemoteUIClient.h"; path = "../src/ofxRemoteUIClient.h"; sourceTree = SOURCE_ROOT; };
-		A10000000000000000000030 /* ofxRemoteUIImGuiSearch.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = "ofxRemoteUIImGuiSearch.h"; path = "../src/ofxRemoteUIImGuiSearch.h"; sourceTree = SOURCE_ROOT; };
-		A10000000000000000000031 /* ofxRemoteUIImGuiStyle.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = "ofxRemoteUIImGuiStyle.h"; path = "../src/ofxRemoteUIImGuiStyle.h"; sourceTree = SOURCE_ROOT; };
-		A10000000000000000000032 /* ofxRemoteUINeigbors.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = "ofxRemoteUINeigbors.cpp"; path = "../src/ofxRemoteUINeigbors.cpp"; sourceTree = SOURCE_ROOT; };
 		A10000000000000000000033 /* ofxRemoteUINeigbors.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000032 /* ofxRemoteUINeigbors.cpp */; };
-		A10000000000000000000034 /* ofxRemoteUINeigbors.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = "ofxRemoteUINeigbors.h"; path = "../src/ofxRemoteUINeigbors.h"; sourceTree = SOURCE_ROOT; };
-		A10000000000000000000035 /* uriencode.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = "uriencode.cpp"; path = "../src/uriencode.cpp"; sourceTree = SOURCE_ROOT; };
 		A10000000000000000000036 /* uriencode.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000035 /* uriencode.cpp */; };
-		A10000000000000000000037 /* uriencode.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = "uriencode.h"; path = "../src/uriencode.h"; sourceTree = SOURCE_ROOT; };
-		A10000000000000000000038 /* RemoteUI */ = {isa = PBXGroup; children = (
-			A10000000000000000000026 /* RemoteParam.cpp */,
-			A10000000000000000000028 /* RemoteParam.h */,
-			A10000000000000000000029 /* ofExistsTest.h */,
-			A1000000000000000000002A /* ofxRemoteUI.cpp */,
-			A1000000000000000000002C /* ofxRemoteUI.h */,
-			A1000000000000000000002D /* ofxRemoteUIClient.cpp */,
-			A1000000000000000000002F /* ofxRemoteUIClient.h */,
-			A10000000000000000000030 /* ofxRemoteUIImGuiSearch.h */,
-			A10000000000000000000031 /* ofxRemoteUIImGuiStyle.h */,
-			A10000000000000000000032 /* ofxRemoteUINeigbors.cpp */,
-			A10000000000000000000034 /* ofxRemoteUINeigbors.h */,
-			A10000000000000000000035 /* uriencode.cpp */,
-			A10000000000000000000037 /* uriencode.h */,
-		); name = "RemoteUI"; sourceTree = "<group>"; };
-		A10000000000000000000039 /* ofStolenUtils.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = "ofStolenUtils.h"; path = "../noOFLibs/ofStolenUtils.h"; sourceTree = SOURCE_ROOT; };
-		A1000000000000000000003A /* tinyxml.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = "tinyxml.cpp"; path = "../noOFLibs/ofxXmlSettings/libs/tinyxml.cpp"; sourceTree = SOURCE_ROOT; };
 		A1000000000000000000003B /* tinyxml.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000003A /* tinyxml.cpp */; };
-		A1000000000000000000003C /* tinyxml.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = "tinyxml.h"; path = "../noOFLibs/ofxXmlSettings/libs/tinyxml.h"; sourceTree = SOURCE_ROOT; };
-		A1000000000000000000003D /* tinyxmlerror.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = "tinyxmlerror.cpp"; path = "../noOFLibs/ofxXmlSettings/libs/tinyxmlerror.cpp"; sourceTree = SOURCE_ROOT; };
 		A1000000000000000000003E /* tinyxmlerror.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000003D /* tinyxmlerror.cpp */; };
-		A1000000000000000000003F /* tinyxmlparser.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = "tinyxmlparser.cpp"; path = "../noOFLibs/ofxXmlSettings/libs/tinyxmlparser.cpp"; sourceTree = SOURCE_ROOT; };
 		A10000000000000000000040 /* tinyxmlparser.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000003F /* tinyxmlparser.cpp */; };
-		A10000000000000000000041 /* ofxXmlSettings.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = "ofxXmlSettings.cpp"; path = "../noOFLibs/ofxXmlSettings/src/ofxXmlSettings.cpp"; sourceTree = SOURCE_ROOT; };
 		A10000000000000000000042 /* ofxXmlSettings.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000041 /* ofxXmlSettings.cpp */; };
-		A10000000000000000000043 /* ofxXmlSettings.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = "ofxXmlSettings.h"; path = "../noOFLibs/ofxXmlSettings/src/ofxXmlSettings.h"; sourceTree = SOURCE_ROOT; };
-		A10000000000000000000044 /* ofConstants.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = "ofConstants.h"; path = "../noOFLibs/oscSupport/ofConstants.h"; sourceTree = SOURCE_ROOT; };
-		A10000000000000000000045 /* ofFileUtils.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = "ofFileUtils.h"; path = "../noOFLibs/oscSupport/ofFileUtils.h"; sourceTree = SOURCE_ROOT; };
-		A10000000000000000000046 /* ofLog.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = "ofLog.h"; path = "../noOFLibs/oscSupport/ofLog.h"; sourceTree = SOURCE_ROOT; };
-		A10000000000000000000047 /* ofParameter.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = "ofParameter.h"; path = "../noOFLibs/oscSupport/ofParameter.h"; sourceTree = SOURCE_ROOT; };
-		A10000000000000000000048 /* ofUtils.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = "ofUtils.h"; path = "../noOFLibs/oscSupport/ofUtils.h"; sourceTree = SOURCE_ROOT; };
-		A10000000000000000000049 /* Standalone support */ = {isa = PBXGroup; children = (
-			A10000000000000000000039 /* ofStolenUtils.h */,
-			A1000000000000000000003A /* tinyxml.cpp */,
-			A1000000000000000000003C /* tinyxml.h */,
-			A1000000000000000000003D /* tinyxmlerror.cpp */,
-			A1000000000000000000003F /* tinyxmlparser.cpp */,
-			A10000000000000000000041 /* ofxXmlSettings.cpp */,
-			A10000000000000000000043 /* ofxXmlSettings.h */,
-			A10000000000000000000044 /* ofConstants.h */,
-			A10000000000000000000045 /* ofFileUtils.h */,
-			A10000000000000000000046 /* ofLog.h */,
-			A10000000000000000000047 /* ofParameter.h */,
-			A10000000000000000000048 /* ofUtils.h */,
-		); name = "Standalone support"; sourceTree = "<group>"; };
-		A1000000000000000000004A /* IpEndpointName.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = "IpEndpointName.cpp"; path = "addons/ofxOsc/libs/oscpack/src/ip/IpEndpointName.cpp"; sourceTree = OF_ROOT; };
 		A1000000000000000000004B /* IpEndpointName.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000004A /* IpEndpointName.cpp */; };
-		A1000000000000000000004C /* NetworkingUtils.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = "NetworkingUtils.cpp"; path = "addons/ofxOsc/libs/oscpack/src/ip/posix/NetworkingUtils.cpp"; sourceTree = OF_ROOT; };
 		A1000000000000000000004D /* NetworkingUtils.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000004C /* NetworkingUtils.cpp */; };
-		A1000000000000000000004E /* UdpSocket.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = "UdpSocket.cpp"; path = "addons/ofxOsc/libs/oscpack/src/ip/posix/UdpSocket.cpp"; sourceTree = OF_ROOT; };
 		A1000000000000000000004F /* UdpSocket.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000004E /* UdpSocket.cpp */; };
-		A10000000000000000000050 /* OscOutboundPacketStream.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = "OscOutboundPacketStream.cpp"; path = "addons/ofxOsc/libs/oscpack/src/osc/OscOutboundPacketStream.cpp"; sourceTree = OF_ROOT; };
 		A10000000000000000000051 /* OscOutboundPacketStream.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000050 /* OscOutboundPacketStream.cpp */; };
-		A10000000000000000000052 /* OscPrintReceivedElements.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = "OscPrintReceivedElements.cpp"; path = "addons/ofxOsc/libs/oscpack/src/osc/OscPrintReceivedElements.cpp"; sourceTree = OF_ROOT; };
 		A10000000000000000000053 /* OscPrintReceivedElements.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000052 /* OscPrintReceivedElements.cpp */; };
-		A10000000000000000000054 /* OscReceivedElements.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = "OscReceivedElements.cpp"; path = "addons/ofxOsc/libs/oscpack/src/osc/OscReceivedElements.cpp"; sourceTree = OF_ROOT; };
 		A10000000000000000000055 /* OscReceivedElements.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000054 /* OscReceivedElements.cpp */; };
-		A10000000000000000000056 /* OscTypes.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = "OscTypes.cpp"; path = "addons/ofxOsc/libs/oscpack/src/osc/OscTypes.cpp"; sourceTree = OF_ROOT; };
 		A10000000000000000000057 /* OscTypes.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000056 /* OscTypes.cpp */; };
-		A10000000000000000000058 /* ofxOscBundle.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = "ofxOscBundle.cpp"; path = "addons/ofxOsc/src/ofxOscBundle.cpp"; sourceTree = OF_ROOT; };
 		A10000000000000000000059 /* ofxOscBundle.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000058 /* ofxOscBundle.cpp */; };
-		A1000000000000000000005A /* ofxOscMessage.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = "ofxOscMessage.cpp"; path = "addons/ofxOsc/src/ofxOscMessage.cpp"; sourceTree = OF_ROOT; };
 		A1000000000000000000005B /* ofxOscMessage.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000005A /* ofxOscMessage.cpp */; };
-		A1000000000000000000005C /* ofxOscReceiver.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = "ofxOscReceiver.cpp"; path = "addons/ofxOsc/src/ofxOscReceiver.cpp"; sourceTree = OF_ROOT; };
 		A1000000000000000000005D /* ofxOscReceiver.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000005C /* ofxOscReceiver.cpp */; };
-		A1000000000000000000005E /* ofxOscSender.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = "ofxOscSender.cpp"; path = "addons/ofxOsc/src/ofxOscSender.cpp"; sourceTree = OF_ROOT; };
 		A1000000000000000000005F /* ofxOscSender.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000005E /* ofxOscSender.cpp */; };
-		A10000000000000000000060 /* ofxOsc */ = {isa = PBXGroup; children = (
-			A1000000000000000000004A /* IpEndpointName.cpp */,
-			A1000000000000000000004C /* NetworkingUtils.cpp */,
-			A1000000000000000000004E /* UdpSocket.cpp */,
-			A10000000000000000000050 /* OscOutboundPacketStream.cpp */,
-			A10000000000000000000052 /* OscPrintReceivedElements.cpp */,
-			A10000000000000000000054 /* OscReceivedElements.cpp */,
-			A10000000000000000000056 /* OscTypes.cpp */,
-			A10000000000000000000058 /* ofxOscBundle.cpp */,
-			A1000000000000000000005A /* ofxOscMessage.cpp */,
-			A1000000000000000000005C /* ofxOscReceiver.cpp */,
-			A1000000000000000000005E /* ofxOscSender.cpp */,
-		); name = "ofxOsc"; sourceTree = "<group>"; };
-		A10000000000000000000061 /* imgui_impl_glfw.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = "imgui_impl_glfw.cpp"; path = "libs/imgui/backends/imgui_impl_glfw.cpp"; sourceTree = SOURCE_ROOT; };
 		A10000000000000000000062 /* imgui_impl_glfw.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000061 /* imgui_impl_glfw.cpp */; };
-		A10000000000000000000063 /* imgui_impl_glfw.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = "imgui_impl_glfw.h"; path = "libs/imgui/backends/imgui_impl_glfw.h"; sourceTree = SOURCE_ROOT; };
-		A10000000000000000000064 /* imgui_impl_opengl3.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = "imgui_impl_opengl3.cpp"; path = "libs/imgui/backends/imgui_impl_opengl3.cpp"; sourceTree = SOURCE_ROOT; };
 		A10000000000000000000065 /* imgui_impl_opengl3.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000064 /* imgui_impl_opengl3.cpp */; };
-		A10000000000000000000066 /* imgui_impl_opengl3.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = "imgui_impl_opengl3.h"; path = "libs/imgui/backends/imgui_impl_opengl3.h"; sourceTree = SOURCE_ROOT; };
-		A10000000000000000000067 /* imgui_impl_opengl3_loader.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = "imgui_impl_opengl3_loader.h"; path = "libs/imgui/backends/imgui_impl_opengl3_loader.h"; sourceTree = SOURCE_ROOT; };
-		A10000000000000000000068 /* imconfig.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = "imconfig.h"; path = "libs/imgui/imconfig.h"; sourceTree = SOURCE_ROOT; };
-		A10000000000000000000069 /* imgui.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = "imgui.cpp"; path = "libs/imgui/imgui.cpp"; sourceTree = SOURCE_ROOT; };
 		A1000000000000000000006A /* imgui.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000069 /* imgui.cpp */; };
-		A1000000000000000000006B /* imgui.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = "imgui.h"; path = "libs/imgui/imgui.h"; sourceTree = SOURCE_ROOT; };
-		A1000000000000000000006C /* imgui_demo.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = "imgui_demo.cpp"; path = "libs/imgui/imgui_demo.cpp"; sourceTree = SOURCE_ROOT; };
 		A1000000000000000000006D /* imgui_demo.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000006C /* imgui_demo.cpp */; };
-		A1000000000000000000006E /* imgui_draw.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = "imgui_draw.cpp"; path = "libs/imgui/imgui_draw.cpp"; sourceTree = SOURCE_ROOT; };
 		A1000000000000000000006F /* imgui_draw.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000006E /* imgui_draw.cpp */; };
-		A10000000000000000000070 /* imgui_internal.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = "imgui_internal.h"; path = "libs/imgui/imgui_internal.h"; sourceTree = SOURCE_ROOT; };
-		A10000000000000000000071 /* imgui_tables.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = "imgui_tables.cpp"; path = "libs/imgui/imgui_tables.cpp"; sourceTree = SOURCE_ROOT; };
 		A10000000000000000000072 /* imgui_tables.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000071 /* imgui_tables.cpp */; };
-		A10000000000000000000073 /* imgui_widgets.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = "imgui_widgets.cpp"; path = "libs/imgui/imgui_widgets.cpp"; sourceTree = SOURCE_ROOT; };
 		A10000000000000000000074 /* imgui_widgets.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000073 /* imgui_widgets.cpp */; };
-		A10000000000000000000075 /* imstb_rectpack.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = "imstb_rectpack.h"; path = "libs/imgui/imstb_rectpack.h"; sourceTree = SOURCE_ROOT; };
-		A10000000000000000000076 /* imstb_textedit.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = "imstb_textedit.h"; path = "libs/imgui/imstb_textedit.h"; sourceTree = SOURCE_ROOT; };
-		A10000000000000000000077 /* imstb_truetype.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = "imstb_truetype.h"; path = "libs/imgui/imstb_truetype.h"; sourceTree = SOURCE_ROOT; };
-		A10000000000000000000078 /* Dear ImGui */ = {isa = PBXGroup; children = (
-			A10000000000000000000061 /* imgui_impl_glfw.cpp */,
-			A10000000000000000000063 /* imgui_impl_glfw.h */,
-			A10000000000000000000064 /* imgui_impl_opengl3.cpp */,
-			A10000000000000000000066 /* imgui_impl_opengl3.h */,
-			A10000000000000000000067 /* imgui_impl_opengl3_loader.h */,
-			A10000000000000000000068 /* imconfig.h */,
-			A10000000000000000000069 /* imgui.cpp */,
-			A1000000000000000000006B /* imgui.h */,
-			A1000000000000000000006C /* imgui_demo.cpp */,
-			A1000000000000000000006E /* imgui_draw.cpp */,
-			A10000000000000000000070 /* imgui_internal.h */,
-			A10000000000000000000071 /* imgui_tables.cpp */,
-			A10000000000000000000073 /* imgui_widgets.cpp */,
-			A10000000000000000000075 /* imstb_rectpack.h */,
-			A10000000000000000000076 /* imstb_textedit.h */,
-			A10000000000000000000077 /* imstb_truetype.h */,
-		); name = "Dear ImGui"; sourceTree = "<group>"; };
-		A10000000000000000000079 /* RtMidi.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = "RtMidi.cpp"; path = "libs/rtmidi/RtMidi.cpp"; sourceTree = SOURCE_ROOT; };
 		A1000000000000000000007A /* RtMidi.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000079 /* RtMidi.cpp */; };
-		A1000000000000000000007B /* RtMidi.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = "RtMidi.h"; path = "libs/rtmidi/RtMidi.h"; sourceTree = SOURCE_ROOT; };
-		A1000000000000000000007C /* stb_image.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = "stb_image.h"; path = "libs/stb/stb_image.h"; sourceTree = SOURCE_ROOT; };
-		A1000000000000000000007D /* RtMidi and stb */ = {isa = PBXGroup; children = (
-			A10000000000000000000079 /* RtMidi.cpp */,
-			A1000000000000000000007B /* RtMidi.h */,
-			A1000000000000000000007C /* stb_image.h */,
-		); name = "RtMidi and stb"; sourceTree = "<group>"; };
-		A1000000000000000000007E /* ControllerBindings.icns */ = {isa = PBXFileReference; lastKnownFileType = image.icns; name = "ControllerBindings.icns"; path = "assets/ControllerBindings.icns"; sourceTree = SOURCE_ROOT; };
 		A1000000000000000000007F /* ControllerBindings.icns in Resources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000007E /* ControllerBindings.icns */; };
-		A10000000000000000000080 /* RemoteUI.icns */ = {isa = PBXFileReference; lastKnownFileType = image.icns; name = "RemoteUI.icns"; path = "assets/RemoteUI.icns"; sourceTree = SOURCE_ROOT; };
 		A10000000000000000000081 /* RemoteUI.icns in Resources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000080 /* RemoteUI.icns */; };
-		A10000000000000000000082 /* data */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "data"; path = "bin/data"; sourceTree = SOURCE_ROOT; };
 		A10000000000000000000083 /* data in Resources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000082 /* data */; };
-		A10000000000000000000084 /* Notices.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = "Notices.txt"; path = "libs/Notices.txt"; sourceTree = SOURCE_ROOT; };
 		A10000000000000000000085 /* Notices.txt in Resources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000084 /* Notices.txt */; };
-		A10000000000000000000086 /* LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = "LICENSE.txt"; path = "libs/imgui/LICENSE.txt"; sourceTree = SOURCE_ROOT; };
 		A10000000000000000000087 /* LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000086 /* LICENSE.txt */; };
-		A10000000000000000000088 /* ProggyClean-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = "ProggyClean-LICENSE.txt"; path = "libs/imgui/ProggyClean-LICENSE.txt"; sourceTree = SOURCE_ROOT; };
 		A10000000000000000000089 /* ProggyClean-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000088 /* ProggyClean-LICENSE.txt */; };
-		A1000000000000000000008A /* ProggyForever-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = "ProggyForever-LICENSE.txt"; path = "libs/imgui/ProggyForever-LICENSE.txt"; sourceTree = SOURCE_ROOT; };
 		A1000000000000000000008B /* ProggyForever-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000008A /* ProggyForever-LICENSE.txt */; };
-		A1000000000000000000008C /* Resources */ = {isa = PBXGroup; children = (
-			A1000000000000000000007E /* ControllerBindings.icns */,
-			A10000000000000000000080 /* RemoteUI.icns */,
-			A10000000000000000000082 /* data */,
-			A10000000000000000000084 /* Notices.txt */,
-			A10000000000000000000086 /* LICENSE.txt */,
-			A10000000000000000000088 /* ProggyClean-LICENSE.txt */,
-			A1000000000000000000008A /* ProggyForever-LICENSE.txt */,
-		); name = "Resources"; sourceTree = "<group>"; };
-		A1000000000000000000008D /* Project.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = "Project.xcconfig"; path = "Project.xcconfig"; sourceTree = SOURCE_ROOT; };
-		A1000000000000000000008E /* OF_uricat.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = "OF_uricat.xcconfig"; path = "OF_uricat.xcconfig"; sourceTree = SOURCE_ROOT; };
-		A1000000000000000000008F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = "Info.plist"; path = "Info.plist"; sourceTree = SOURCE_ROOT; };
-		A10000000000000000000090 /* update-build-commit.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; name = "update-build-commit.sh"; path = "update-build-commit.sh"; sourceTree = SOURCE_ROOT; };
-		A10000000000000000000091 /* ofxRemoteUIClient.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; path = ofxRemoteUIClient.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		A10000000000000000000092 /* Products */ = {isa = PBXGroup; children = (
-			A10000000000000000000091 /* ofxRemoteUIClient.app */,
-		); name = "Products"; sourceTree = "<group>"; };
-		A10000000000000000000093 /* ofxRemoteUIClient */ = {isa = PBXGroup; children = (
-			A10000000000000000000025 /* Client */,
-			A10000000000000000000038 /* RemoteUI */,
-			A10000000000000000000049 /* Standalone support */,
-			A10000000000000000000060 /* ofxOsc */,
-			A10000000000000000000078 /* Dear ImGui */,
-			A1000000000000000000007D /* RtMidi and stb */,
-			A1000000000000000000008C /* Resources */,
-			A1000000000000000000008D /* Project.xcconfig */,
-			A1000000000000000000008E /* OF_uricat.xcconfig */,
-			A1000000000000000000008F /* Info.plist */,
-			A10000000000000000000090 /* update-build-commit.sh */,
-			A10000000000000000000092 /* Products */,
-		); name = "ofxRemoteUIClient"; sourceTree = "<group>"; };
-		A10000000000000000000094 /* Build revision */ = {isa = PBXShellScriptBuildPhase; alwaysOutOfDate = 1; buildActionMask = 2147483647; files = (); inputPaths = (); name = "Build revision"; outputPaths = ("$(SRCROOT)/src/BuildCommit.h",); runOnlyForDeploymentPostprocessing = 0; shellPath = /bin/sh; shellScript = "sh \"$SRCROOT/update-build-commit.sh\"\n"; };
-		A10000000000000000000095 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (
-			A10000000000000000000002 /* AboutIcon.cpp in Sources */,
-			A10000000000000000000006 /* ClientPaths.cpp in Sources */,
-			A1000000000000000000000A /* ControllerBindings.cpp in Sources */,
-			A1000000000000000000000E /* MacDialogs.mm in Sources */,
-			A10000000000000000000012 /* NativeMacMenu.cpp in Sources */,
-			A10000000000000000000015 /* main.cpp in Sources */,
-			A10000000000000000000017 /* ofApp.cpp in Sources */,
-			A1000000000000000000001A /* ofAppImGuiHelpers.cpp in Sources */,
-			A1000000000000000000001D /* ofAppPanels.cpp in Sources */,
-			A1000000000000000000001F /* ofAppParameterUi.cpp in Sources */,
-			A10000000000000000000021 /* ofAppState.cpp in Sources */,
-			A10000000000000000000023 /* ofxRemoteUIClient_ImGui.cpp in Sources */,
-			A10000000000000000000027 /* RemoteParam.cpp in Sources */,
-			A1000000000000000000002B /* ofxRemoteUI.cpp in Sources */,
-			A1000000000000000000002E /* ofxRemoteUIClient.cpp in Sources */,
-			A10000000000000000000033 /* ofxRemoteUINeigbors.cpp in Sources */,
-			A10000000000000000000036 /* uriencode.cpp in Sources */,
-			A1000000000000000000003B /* tinyxml.cpp in Sources */,
-			A1000000000000000000003E /* tinyxmlerror.cpp in Sources */,
-			A10000000000000000000040 /* tinyxmlparser.cpp in Sources */,
-			A10000000000000000000042 /* ofxXmlSettings.cpp in Sources */,
-			A1000000000000000000004B /* IpEndpointName.cpp in Sources */,
-			A1000000000000000000004D /* NetworkingUtils.cpp in Sources */,
-			A1000000000000000000004F /* UdpSocket.cpp in Sources */,
-			A10000000000000000000051 /* OscOutboundPacketStream.cpp in Sources */,
-			A10000000000000000000053 /* OscPrintReceivedElements.cpp in Sources */,
-			A10000000000000000000055 /* OscReceivedElements.cpp in Sources */,
-			A10000000000000000000057 /* OscTypes.cpp in Sources */,
-			A10000000000000000000059 /* ofxOscBundle.cpp in Sources */,
-			A1000000000000000000005B /* ofxOscMessage.cpp in Sources */,
-			A1000000000000000000005D /* ofxOscReceiver.cpp in Sources */,
-			A1000000000000000000005F /* ofxOscSender.cpp in Sources */,
-			A10000000000000000000062 /* imgui_impl_glfw.cpp in Sources */,
-			A10000000000000000000065 /* imgui_impl_opengl3.cpp in Sources */,
-			A1000000000000000000006A /* imgui.cpp in Sources */,
-			A1000000000000000000006D /* imgui_demo.cpp in Sources */,
-			A1000000000000000000006F /* imgui_draw.cpp in Sources */,
-			A10000000000000000000072 /* imgui_tables.cpp in Sources */,
-			A10000000000000000000074 /* imgui_widgets.cpp in Sources */,
-			A1000000000000000000007A /* RtMidi.cpp in Sources */,
-		); runOnlyForDeploymentPostprocessing = 0; };
-		A10000000000000000000096 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (
-			A1000000000000000000007F /* ControllerBindings.icns in Resources */,
-			A10000000000000000000081 /* RemoteUI.icns in Resources */,
-			A10000000000000000000083 /* data in Resources */,
-			A10000000000000000000085 /* Notices.txt in Resources */,
-			A10000000000000000000087 /* LICENSE.txt in Resources */,
-			A10000000000000000000089 /* ProggyClean-LICENSE.txt in Resources */,
-			A1000000000000000000008B /* ProggyForever-LICENSE.txt in Resources */,
-		); runOnlyForDeploymentPostprocessing = 0; };
-		A10000000000000000000097 /* Debug */ = {isa = XCBuildConfiguration; baseConfigurationReference = A1000000000000000000008D /* Project.xcconfig */; buildSettings = {  }; name = Debug; };
-		A10000000000000000000098 /* Release */ = {isa = XCBuildConfiguration; baseConfigurationReference = A1000000000000000000008D /* Project.xcconfig */; buildSettings = {  }; name = Release; };
-		A10000000000000000000099 /* Configurations */ = {isa = XCConfigurationList; buildConfigurations = (
-			A10000000000000000000097 /* Debug */,
-			A10000000000000000000098 /* Release */,
-		); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
-		E4B69B5A0A3A1756003C02F2 /* ofxRemoteUIClient */ = {isa = PBXNativeTarget; buildConfigurationList = A10000000000000000000099 /* Configurations */; buildPhases = (
-			A10000000000000000000094 /* Build revision */,
-			A10000000000000000000095 /* Sources */,
-			A10000000000000000000096 /* Resources */,
-		); buildRules = (); dependencies = (); name = ofxRemoteUIClient; productName = ofxRemoteUIClient; productReference = A10000000000000000000091 /* ofxRemoteUIClient.app */; productType = "com.apple.product-type.application"; };
-		A1000000000000000000009B /* Debug */ = {isa = XCBuildConfiguration; buildSettings = { ONLY_ACTIVE_ARCH = YES; GCC_OPTIMIZATION_LEVEL = 0; DEBUG_INFORMATION_FORMAT = dwarf; }; name = Debug; };
-		A1000000000000000000009C /* Release */ = {isa = XCBuildConfiguration; buildSettings = { ARCHS = "arm64 x86_64"; ONLY_ACTIVE_ARCH = NO; DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym"; DEPLOYMENT_POSTPROCESSING = YES; GCC_OPTIMIZATION_LEVEL = s; GCC_PREPROCESSOR_DEFINITIONS = "$(inherited) NDEBUG"; }; name = Release; };
-		A1000000000000000000009D /* Configurations */ = {isa = XCConfigurationList; buildConfigurations = (
-			A1000000000000000000009B /* Debug */,
-			A1000000000000000000009C /* Release */,
-		); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
-		A1000000000000000000009E /* Project object */ = {isa = PBXProject; buildConfigurationList = A1000000000000000000009D /* Configurations */; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base,); mainGroup = A10000000000000000000093 /* ofxRemoteUIClient */; productRefGroup = A10000000000000000000092 /* Products */; projectDirPath = ""; projectRoot = ""; targets = (E4B69B5A0A3A1756003C02F2 /* ofxRemoteUIClient */,); };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		A10000000000000000000001 /* AboutIcon.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = AboutIcon.cpp; path = src/AboutIcon.cpp; sourceTree = SOURCE_ROOT; };
+		A10000000000000000000003 /* AboutIconData.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = AboutIconData.h; path = src/AboutIconData.h; sourceTree = SOURCE_ROOT; };
+		A10000000000000000000004 /* ClientJson.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ClientJson.h; path = src/ClientJson.h; sourceTree = SOURCE_ROOT; };
+		A10000000000000000000005 /* ClientPaths.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = ClientPaths.cpp; path = src/ClientPaths.cpp; sourceTree = SOURCE_ROOT; };
+		A10000000000000000000007 /* ClientPaths.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ClientPaths.h; path = src/ClientPaths.h; sourceTree = SOURCE_ROOT; };
+		A10000000000000000000008 /* ClientStyle.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ClientStyle.h; path = src/ClientStyle.h; sourceTree = SOURCE_ROOT; };
+		A10000000000000000000009 /* ControllerBindings.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = ControllerBindings.cpp; path = src/ControllerBindings.cpp; sourceTree = SOURCE_ROOT; };
+		A1000000000000000000000B /* ControllerBindings.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ControllerBindings.h; path = src/ControllerBindings.h; sourceTree = SOURCE_ROOT; };
+		A1000000000000000000000C /* FloatTimeline.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = FloatTimeline.h; path = src/FloatTimeline.h; sourceTree = SOURCE_ROOT; };
+		A1000000000000000000000D /* MacDialogs.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; name = MacDialogs.mm; path = src/MacDialogs.mm; sourceTree = SOURCE_ROOT; };
+		A1000000000000000000000F /* MidiFighterHighRes.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = MidiFighterHighRes.h; path = src/MidiFighterHighRes.h; sourceTree = SOURCE_ROOT; };
+		A10000000000000000000010 /* NativeMacFileOpen.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = NativeMacFileOpen.h; path = src/NativeMacFileOpen.h; sourceTree = SOURCE_ROOT; };
+		A10000000000000000000011 /* NativeMacMenu.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = NativeMacMenu.cpp; path = src/NativeMacMenu.cpp; sourceTree = SOURCE_ROOT; };
+		A10000000000000000000013 /* NativeMacMenu.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = NativeMacMenu.h; path = src/NativeMacMenu.h; sourceTree = SOURCE_ROOT; };
+		A10000000000000000000014 /* main.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = main.cpp; path = src/main.cpp; sourceTree = SOURCE_ROOT; };
+		A10000000000000000000016 /* ofApp.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = ofApp.cpp; path = src/ofApp.cpp; sourceTree = SOURCE_ROOT; };
+		A10000000000000000000018 /* ofApp.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ofApp.h; path = src/ofApp.h; sourceTree = SOURCE_ROOT; };
+		A10000000000000000000019 /* ofAppImGuiHelpers.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = ofAppImGuiHelpers.cpp; path = src/ofAppImGuiHelpers.cpp; sourceTree = SOURCE_ROOT; };
+		A1000000000000000000001B /* ofAppImGuiHelpers.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ofAppImGuiHelpers.h; path = src/ofAppImGuiHelpers.h; sourceTree = SOURCE_ROOT; };
+		A1000000000000000000001C /* ofAppPanels.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = ofAppPanels.cpp; path = src/ofAppPanels.cpp; sourceTree = SOURCE_ROOT; };
+		A1000000000000000000001E /* ofAppParameterUi.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = ofAppParameterUi.cpp; path = src/ofAppParameterUi.cpp; sourceTree = SOURCE_ROOT; };
+		A10000000000000000000020 /* ofAppState.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = ofAppState.cpp; path = src/ofAppState.cpp; sourceTree = SOURCE_ROOT; };
+		A10000000000000000000022 /* ofxRemoteUIClient_ImGui.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = ofxRemoteUIClient_ImGui.cpp; path = src/ofxRemoteUIClient_ImGui.cpp; sourceTree = SOURCE_ROOT; };
+		A10000000000000000000024 /* ofxRemoteUIClient_ImGui.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ofxRemoteUIClient_ImGui.h; path = src/ofxRemoteUIClient_ImGui.h; sourceTree = SOURCE_ROOT; };
+		A10000000000000000000026 /* RemoteParam.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = RemoteParam.cpp; path = ../src/RemoteParam.cpp; sourceTree = SOURCE_ROOT; };
+		A10000000000000000000028 /* RemoteParam.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = RemoteParam.h; path = ../src/RemoteParam.h; sourceTree = SOURCE_ROOT; };
+		A10000000000000000000029 /* ofExistsTest.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ofExistsTest.h; path = ../src/ofExistsTest.h; sourceTree = SOURCE_ROOT; };
+		A1000000000000000000002A /* ofxRemoteUI.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = ofxRemoteUI.cpp; path = ../src/ofxRemoteUI.cpp; sourceTree = SOURCE_ROOT; };
+		A1000000000000000000002C /* ofxRemoteUI.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ofxRemoteUI.h; path = ../src/ofxRemoteUI.h; sourceTree = SOURCE_ROOT; };
+		A1000000000000000000002D /* ofxRemoteUIClient.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = ofxRemoteUIClient.cpp; path = ../src/ofxRemoteUIClient.cpp; sourceTree = SOURCE_ROOT; };
+		A1000000000000000000002F /* ofxRemoteUIClient.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ofxRemoteUIClient.h; path = ../src/ofxRemoteUIClient.h; sourceTree = SOURCE_ROOT; };
+		A10000000000000000000030 /* ofxRemoteUIImGuiSearch.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ofxRemoteUIImGuiSearch.h; path = ../src/ofxRemoteUIImGuiSearch.h; sourceTree = SOURCE_ROOT; };
+		A10000000000000000000031 /* ofxRemoteUIImGuiStyle.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ofxRemoteUIImGuiStyle.h; path = ../src/ofxRemoteUIImGuiStyle.h; sourceTree = SOURCE_ROOT; };
+		A10000000000000000000032 /* ofxRemoteUINeigbors.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = ofxRemoteUINeigbors.cpp; path = ../src/ofxRemoteUINeigbors.cpp; sourceTree = SOURCE_ROOT; };
+		A10000000000000000000034 /* ofxRemoteUINeigbors.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ofxRemoteUINeigbors.h; path = ../src/ofxRemoteUINeigbors.h; sourceTree = SOURCE_ROOT; };
+		A10000000000000000000035 /* uriencode.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = uriencode.cpp; path = ../src/uriencode.cpp; sourceTree = SOURCE_ROOT; };
+		A10000000000000000000037 /* uriencode.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = uriencode.h; path = ../src/uriencode.h; sourceTree = SOURCE_ROOT; };
+		A10000000000000000000039 /* ofStolenUtils.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ofStolenUtils.h; path = ../noOFLibs/ofStolenUtils.h; sourceTree = SOURCE_ROOT; };
+		A1000000000000000000003A /* tinyxml.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = tinyxml.cpp; path = ../noOFLibs/ofxXmlSettings/libs/tinyxml.cpp; sourceTree = SOURCE_ROOT; };
+		A1000000000000000000003C /* tinyxml.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = tinyxml.h; path = ../noOFLibs/ofxXmlSettings/libs/tinyxml.h; sourceTree = SOURCE_ROOT; };
+		A1000000000000000000003D /* tinyxmlerror.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = tinyxmlerror.cpp; path = ../noOFLibs/ofxXmlSettings/libs/tinyxmlerror.cpp; sourceTree = SOURCE_ROOT; };
+		A1000000000000000000003F /* tinyxmlparser.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = tinyxmlparser.cpp; path = ../noOFLibs/ofxXmlSettings/libs/tinyxmlparser.cpp; sourceTree = SOURCE_ROOT; };
+		A10000000000000000000041 /* ofxXmlSettings.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = ofxXmlSettings.cpp; path = ../noOFLibs/ofxXmlSettings/src/ofxXmlSettings.cpp; sourceTree = SOURCE_ROOT; };
+		A10000000000000000000043 /* ofxXmlSettings.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ofxXmlSettings.h; path = ../noOFLibs/ofxXmlSettings/src/ofxXmlSettings.h; sourceTree = SOURCE_ROOT; };
+		A10000000000000000000044 /* ofConstants.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ofConstants.h; path = ../noOFLibs/oscSupport/ofConstants.h; sourceTree = SOURCE_ROOT; };
+		A10000000000000000000045 /* ofFileUtils.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ofFileUtils.h; path = ../noOFLibs/oscSupport/ofFileUtils.h; sourceTree = SOURCE_ROOT; };
+		A10000000000000000000046 /* ofLog.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ofLog.h; path = ../noOFLibs/oscSupport/ofLog.h; sourceTree = SOURCE_ROOT; };
+		A10000000000000000000047 /* ofParameter.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ofParameter.h; path = ../noOFLibs/oscSupport/ofParameter.h; sourceTree = SOURCE_ROOT; };
+		A10000000000000000000048 /* ofUtils.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ofUtils.h; path = ../noOFLibs/oscSupport/ofUtils.h; sourceTree = SOURCE_ROOT; };
+		A1000000000000000000004A /* IpEndpointName.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = IpEndpointName.cpp; path = addons/ofxOsc/libs/oscpack/src/ip/IpEndpointName.cpp; sourceTree = OF_ROOT; };
+		A1000000000000000000004C /* NetworkingUtils.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = NetworkingUtils.cpp; path = addons/ofxOsc/libs/oscpack/src/ip/posix/NetworkingUtils.cpp; sourceTree = OF_ROOT; };
+		A1000000000000000000004E /* UdpSocket.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = UdpSocket.cpp; path = addons/ofxOsc/libs/oscpack/src/ip/posix/UdpSocket.cpp; sourceTree = OF_ROOT; };
+		A10000000000000000000050 /* OscOutboundPacketStream.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = OscOutboundPacketStream.cpp; path = addons/ofxOsc/libs/oscpack/src/osc/OscOutboundPacketStream.cpp; sourceTree = OF_ROOT; };
+		A10000000000000000000052 /* OscPrintReceivedElements.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = OscPrintReceivedElements.cpp; path = addons/ofxOsc/libs/oscpack/src/osc/OscPrintReceivedElements.cpp; sourceTree = OF_ROOT; };
+		A10000000000000000000054 /* OscReceivedElements.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = OscReceivedElements.cpp; path = addons/ofxOsc/libs/oscpack/src/osc/OscReceivedElements.cpp; sourceTree = OF_ROOT; };
+		A10000000000000000000056 /* OscTypes.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = OscTypes.cpp; path = addons/ofxOsc/libs/oscpack/src/osc/OscTypes.cpp; sourceTree = OF_ROOT; };
+		A10000000000000000000058 /* ofxOscBundle.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = ofxOscBundle.cpp; path = addons/ofxOsc/src/ofxOscBundle.cpp; sourceTree = OF_ROOT; };
+		A1000000000000000000005A /* ofxOscMessage.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = ofxOscMessage.cpp; path = addons/ofxOsc/src/ofxOscMessage.cpp; sourceTree = OF_ROOT; };
+		A1000000000000000000005C /* ofxOscReceiver.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = ofxOscReceiver.cpp; path = addons/ofxOsc/src/ofxOscReceiver.cpp; sourceTree = OF_ROOT; };
+		A1000000000000000000005E /* ofxOscSender.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = ofxOscSender.cpp; path = addons/ofxOsc/src/ofxOscSender.cpp; sourceTree = OF_ROOT; };
+		A10000000000000000000061 /* imgui_impl_glfw.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = imgui_impl_glfw.cpp; path = libs/imgui/backends/imgui_impl_glfw.cpp; sourceTree = SOURCE_ROOT; };
+		A10000000000000000000063 /* imgui_impl_glfw.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = imgui_impl_glfw.h; path = libs/imgui/backends/imgui_impl_glfw.h; sourceTree = SOURCE_ROOT; };
+		A10000000000000000000064 /* imgui_impl_opengl3.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = imgui_impl_opengl3.cpp; path = libs/imgui/backends/imgui_impl_opengl3.cpp; sourceTree = SOURCE_ROOT; };
+		A10000000000000000000066 /* imgui_impl_opengl3.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = imgui_impl_opengl3.h; path = libs/imgui/backends/imgui_impl_opengl3.h; sourceTree = SOURCE_ROOT; };
+		A10000000000000000000067 /* imgui_impl_opengl3_loader.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = imgui_impl_opengl3_loader.h; path = libs/imgui/backends/imgui_impl_opengl3_loader.h; sourceTree = SOURCE_ROOT; };
+		A10000000000000000000068 /* imconfig.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = imconfig.h; path = libs/imgui/imconfig.h; sourceTree = SOURCE_ROOT; };
+		A10000000000000000000069 /* imgui.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = imgui.cpp; path = libs/imgui/imgui.cpp; sourceTree = SOURCE_ROOT; };
+		A1000000000000000000006B /* imgui.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = imgui.h; path = libs/imgui/imgui.h; sourceTree = SOURCE_ROOT; };
+		A1000000000000000000006C /* imgui_demo.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = imgui_demo.cpp; path = libs/imgui/imgui_demo.cpp; sourceTree = SOURCE_ROOT; };
+		A1000000000000000000006E /* imgui_draw.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = imgui_draw.cpp; path = libs/imgui/imgui_draw.cpp; sourceTree = SOURCE_ROOT; };
+		A10000000000000000000070 /* imgui_internal.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = imgui_internal.h; path = libs/imgui/imgui_internal.h; sourceTree = SOURCE_ROOT; };
+		A10000000000000000000071 /* imgui_tables.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = imgui_tables.cpp; path = libs/imgui/imgui_tables.cpp; sourceTree = SOURCE_ROOT; };
+		A10000000000000000000073 /* imgui_widgets.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = imgui_widgets.cpp; path = libs/imgui/imgui_widgets.cpp; sourceTree = SOURCE_ROOT; };
+		A10000000000000000000075 /* imstb_rectpack.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = imstb_rectpack.h; path = libs/imgui/imstb_rectpack.h; sourceTree = SOURCE_ROOT; };
+		A10000000000000000000076 /* imstb_textedit.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = imstb_textedit.h; path = libs/imgui/imstb_textedit.h; sourceTree = SOURCE_ROOT; };
+		A10000000000000000000077 /* imstb_truetype.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = imstb_truetype.h; path = libs/imgui/imstb_truetype.h; sourceTree = SOURCE_ROOT; };
+		A10000000000000000000079 /* RtMidi.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = RtMidi.cpp; path = libs/rtmidi/RtMidi.cpp; sourceTree = SOURCE_ROOT; };
+		A1000000000000000000007B /* RtMidi.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = RtMidi.h; path = libs/rtmidi/RtMidi.h; sourceTree = SOURCE_ROOT; };
+		A1000000000000000000007C /* stb_image.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = stb_image.h; path = libs/stb/stb_image.h; sourceTree = SOURCE_ROOT; };
+		A1000000000000000000007E /* ControllerBindings.icns */ = {isa = PBXFileReference; lastKnownFileType = image.icns; name = ControllerBindings.icns; path = assets/ControllerBindings.icns; sourceTree = SOURCE_ROOT; };
+		A10000000000000000000080 /* RemoteUI.icns */ = {isa = PBXFileReference; lastKnownFileType = image.icns; name = RemoteUI.icns; path = assets/RemoteUI.icns; sourceTree = SOURCE_ROOT; };
+		A10000000000000000000082 /* data */ = {isa = PBXFileReference; lastKnownFileType = folder; name = data; path = bin/data; sourceTree = SOURCE_ROOT; };
+		A10000000000000000000084 /* Notices.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = Notices.txt; path = libs/Notices.txt; sourceTree = SOURCE_ROOT; };
+		A10000000000000000000086 /* LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = LICENSE.txt; path = libs/imgui/LICENSE.txt; sourceTree = SOURCE_ROOT; };
+		A10000000000000000000088 /* ProggyClean-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = "ProggyClean-LICENSE.txt"; path = "libs/imgui/ProggyClean-LICENSE.txt"; sourceTree = SOURCE_ROOT; };
+		A1000000000000000000008A /* ProggyForever-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = "ProggyForever-LICENSE.txt"; path = "libs/imgui/ProggyForever-LICENSE.txt"; sourceTree = SOURCE_ROOT; };
+		A1000000000000000000008D /* Project.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Project.xcconfig; sourceTree = SOURCE_ROOT; };
+		A1000000000000000000008E /* OF_uricat.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = OF_uricat.xcconfig; sourceTree = SOURCE_ROOT; };
+		A1000000000000000000008F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = SOURCE_ROOT; };
+		A1000000000000000000009F /* ofxRemoteUIClient.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = ofxRemoteUIClient.entitlements; sourceTree = SOURCE_ROOT; };
+		A10000000000000000000090 /* update-build-commit.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = "update-build-commit.sh"; sourceTree = SOURCE_ROOT; };
+		A10000000000000000000091 /* ofxRemoteUIClientDebug.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; path = ofxRemoteUIClientDebug.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		A10000000000000000000025 /* Client */ = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000001 /* AboutIcon.cpp */,
+				A10000000000000000000003 /* AboutIconData.h */,
+				A10000000000000000000004 /* ClientJson.h */,
+				A10000000000000000000005 /* ClientPaths.cpp */,
+				A10000000000000000000007 /* ClientPaths.h */,
+				A10000000000000000000008 /* ClientStyle.h */,
+				A10000000000000000000009 /* ControllerBindings.cpp */,
+				A1000000000000000000000B /* ControllerBindings.h */,
+				A1000000000000000000000C /* FloatTimeline.h */,
+				A1000000000000000000000D /* MacDialogs.mm */,
+				A1000000000000000000000F /* MidiFighterHighRes.h */,
+				A10000000000000000000010 /* NativeMacFileOpen.h */,
+				A10000000000000000000011 /* NativeMacMenu.cpp */,
+				A10000000000000000000013 /* NativeMacMenu.h */,
+				A10000000000000000000014 /* main.cpp */,
+				A10000000000000000000016 /* ofApp.cpp */,
+				A10000000000000000000018 /* ofApp.h */,
+				A10000000000000000000019 /* ofAppImGuiHelpers.cpp */,
+				A1000000000000000000001B /* ofAppImGuiHelpers.h */,
+				A1000000000000000000001C /* ofAppPanels.cpp */,
+				A1000000000000000000001E /* ofAppParameterUi.cpp */,
+				A10000000000000000000020 /* ofAppState.cpp */,
+				A10000000000000000000022 /* ofxRemoteUIClient_ImGui.cpp */,
+				A10000000000000000000024 /* ofxRemoteUIClient_ImGui.h */,
+			);
+			name = Client;
+			sourceTree = "<group>";
+		};
+		A10000000000000000000038 /* RemoteUI */ = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000026 /* RemoteParam.cpp */,
+				A10000000000000000000028 /* RemoteParam.h */,
+				A10000000000000000000029 /* ofExistsTest.h */,
+				A1000000000000000000002A /* ofxRemoteUI.cpp */,
+				A1000000000000000000002C /* ofxRemoteUI.h */,
+				A1000000000000000000002D /* ofxRemoteUIClient.cpp */,
+				A1000000000000000000002F /* ofxRemoteUIClient.h */,
+				A10000000000000000000030 /* ofxRemoteUIImGuiSearch.h */,
+				A10000000000000000000031 /* ofxRemoteUIImGuiStyle.h */,
+				A10000000000000000000032 /* ofxRemoteUINeigbors.cpp */,
+				A10000000000000000000034 /* ofxRemoteUINeigbors.h */,
+				A10000000000000000000035 /* uriencode.cpp */,
+				A10000000000000000000037 /* uriencode.h */,
+			);
+			name = RemoteUI;
+			sourceTree = "<group>";
+		};
+		A10000000000000000000049 /* Standalone support */ = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000039 /* ofStolenUtils.h */,
+				A1000000000000000000003A /* tinyxml.cpp */,
+				A1000000000000000000003C /* tinyxml.h */,
+				A1000000000000000000003D /* tinyxmlerror.cpp */,
+				A1000000000000000000003F /* tinyxmlparser.cpp */,
+				A10000000000000000000041 /* ofxXmlSettings.cpp */,
+				A10000000000000000000043 /* ofxXmlSettings.h */,
+				A10000000000000000000044 /* ofConstants.h */,
+				A10000000000000000000045 /* ofFileUtils.h */,
+				A10000000000000000000046 /* ofLog.h */,
+				A10000000000000000000047 /* ofParameter.h */,
+				A10000000000000000000048 /* ofUtils.h */,
+			);
+			name = "Standalone support";
+			sourceTree = "<group>";
+		};
+		A10000000000000000000060 /* ofxOsc */ = {
+			isa = PBXGroup;
+			children = (
+				A1000000000000000000004A /* IpEndpointName.cpp */,
+				A1000000000000000000004C /* NetworkingUtils.cpp */,
+				A1000000000000000000004E /* UdpSocket.cpp */,
+				A10000000000000000000050 /* OscOutboundPacketStream.cpp */,
+				A10000000000000000000052 /* OscPrintReceivedElements.cpp */,
+				A10000000000000000000054 /* OscReceivedElements.cpp */,
+				A10000000000000000000056 /* OscTypes.cpp */,
+				A10000000000000000000058 /* ofxOscBundle.cpp */,
+				A1000000000000000000005A /* ofxOscMessage.cpp */,
+				A1000000000000000000005C /* ofxOscReceiver.cpp */,
+				A1000000000000000000005E /* ofxOscSender.cpp */,
+			);
+			name = ofxOsc;
+			sourceTree = "<group>";
+		};
+		A10000000000000000000078 /* Dear ImGui */ = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000061 /* imgui_impl_glfw.cpp */,
+				A10000000000000000000063 /* imgui_impl_glfw.h */,
+				A10000000000000000000064 /* imgui_impl_opengl3.cpp */,
+				A10000000000000000000066 /* imgui_impl_opengl3.h */,
+				A10000000000000000000067 /* imgui_impl_opengl3_loader.h */,
+				A10000000000000000000068 /* imconfig.h */,
+				A10000000000000000000069 /* imgui.cpp */,
+				A1000000000000000000006B /* imgui.h */,
+				A1000000000000000000006C /* imgui_demo.cpp */,
+				A1000000000000000000006E /* imgui_draw.cpp */,
+				A10000000000000000000070 /* imgui_internal.h */,
+				A10000000000000000000071 /* imgui_tables.cpp */,
+				A10000000000000000000073 /* imgui_widgets.cpp */,
+				A10000000000000000000075 /* imstb_rectpack.h */,
+				A10000000000000000000076 /* imstb_textedit.h */,
+				A10000000000000000000077 /* imstb_truetype.h */,
+			);
+			name = "Dear ImGui";
+			sourceTree = "<group>";
+		};
+		A1000000000000000000007D /* RtMidi and stb */ = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000079 /* RtMidi.cpp */,
+				A1000000000000000000007B /* RtMidi.h */,
+				A1000000000000000000007C /* stb_image.h */,
+			);
+			name = "RtMidi and stb";
+			sourceTree = "<group>";
+		};
+		A1000000000000000000008C /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				A1000000000000000000007E /* ControllerBindings.icns */,
+				A10000000000000000000080 /* RemoteUI.icns */,
+				A10000000000000000000082 /* data */,
+				A10000000000000000000084 /* Notices.txt */,
+				A10000000000000000000086 /* LICENSE.txt */,
+				A10000000000000000000088 /* ProggyClean-LICENSE.txt */,
+				A1000000000000000000008A /* ProggyForever-LICENSE.txt */,
+			);
+			name = Resources;
+			sourceTree = "<group>";
+		};
+		A10000000000000000000092 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000091 /* ofxRemoteUIClientDebug.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		A10000000000000000000093 /* ofxRemoteUIClient */ = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000025 /* Client */,
+				A10000000000000000000038 /* RemoteUI */,
+				A10000000000000000000049 /* Standalone support */,
+				A10000000000000000000060 /* ofxOsc */,
+				A10000000000000000000078 /* Dear ImGui */,
+				A1000000000000000000007D /* RtMidi and stb */,
+				A1000000000000000000008C /* Resources */,
+				A1000000000000000000008D /* Project.xcconfig */,
+				A1000000000000000000008E /* OF_uricat.xcconfig */,
+				A1000000000000000000008F /* Info.plist */,
+				A1000000000000000000009F /* ofxRemoteUIClient.entitlements */,
+				A10000000000000000000090 /* update-build-commit.sh */,
+				A10000000000000000000092 /* Products */,
+			);
+			name = ofxRemoteUIClient;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		E4B69B5A0A3A1756003C02F2 /* ofxRemoteUIClient */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A10000000000000000000099 /* Build configuration list for PBXNativeTarget "ofxRemoteUIClient" */;
+			buildPhases = (
+				A10000000000000000000094 /* Build revision */,
+				A10000000000000000000095 /* Sources */,
+				A10000000000000000000096 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = ofxRemoteUIClient;
+			productName = ofxRemoteUIClient;
+			productReference = A10000000000000000000091 /* ofxRemoteUIClientDebug.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		A1000000000000000000009E /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+			};
+			buildConfigurationList = A1000000000000000000009D /* Build configuration list for PBXProject "ofxRemoteUIClient" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = A10000000000000000000093 /* ofxRemoteUIClient */;
+			productRefGroup = A10000000000000000000092 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				E4B69B5A0A3A1756003C02F2 /* ofxRemoteUIClient */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		A10000000000000000000096 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A1000000000000000000007F /* ControllerBindings.icns in Resources */,
+				A10000000000000000000081 /* RemoteUI.icns in Resources */,
+				A10000000000000000000083 /* data in Resources */,
+				A10000000000000000000085 /* Notices.txt in Resources */,
+				A10000000000000000000087 /* LICENSE.txt in Resources */,
+				A10000000000000000000089 /* ProggyClean-LICENSE.txt in Resources */,
+				A1000000000000000000008B /* ProggyForever-LICENSE.txt in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		A10000000000000000000094 /* Build revision */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+			);
+			name = "Build revision";
+			outputPaths = (
+				"$(SRCROOT)/src/BuildCommit.h",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "sh \"$SRCROOT/update-build-commit.sh\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		A10000000000000000000095 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000000000000000000002 /* AboutIcon.cpp in Sources */,
+				A10000000000000000000006 /* ClientPaths.cpp in Sources */,
+				A1000000000000000000000A /* ControllerBindings.cpp in Sources */,
+				A1000000000000000000000E /* MacDialogs.mm in Sources */,
+				A10000000000000000000012 /* NativeMacMenu.cpp in Sources */,
+				A10000000000000000000015 /* main.cpp in Sources */,
+				A10000000000000000000017 /* ofApp.cpp in Sources */,
+				A1000000000000000000001A /* ofAppImGuiHelpers.cpp in Sources */,
+				A1000000000000000000001D /* ofAppPanels.cpp in Sources */,
+				A1000000000000000000001F /* ofAppParameterUi.cpp in Sources */,
+				A10000000000000000000021 /* ofAppState.cpp in Sources */,
+				A10000000000000000000023 /* ofxRemoteUIClient_ImGui.cpp in Sources */,
+				A10000000000000000000027 /* RemoteParam.cpp in Sources */,
+				A1000000000000000000002B /* ofxRemoteUI.cpp in Sources */,
+				A1000000000000000000002E /* ofxRemoteUIClient.cpp in Sources */,
+				A10000000000000000000033 /* ofxRemoteUINeigbors.cpp in Sources */,
+				A10000000000000000000036 /* uriencode.cpp in Sources */,
+				A1000000000000000000003B /* tinyxml.cpp in Sources */,
+				A1000000000000000000003E /* tinyxmlerror.cpp in Sources */,
+				A10000000000000000000040 /* tinyxmlparser.cpp in Sources */,
+				A10000000000000000000042 /* ofxXmlSettings.cpp in Sources */,
+				A1000000000000000000004B /* IpEndpointName.cpp in Sources */,
+				A1000000000000000000004D /* NetworkingUtils.cpp in Sources */,
+				A1000000000000000000004F /* UdpSocket.cpp in Sources */,
+				A10000000000000000000051 /* OscOutboundPacketStream.cpp in Sources */,
+				A10000000000000000000053 /* OscPrintReceivedElements.cpp in Sources */,
+				A10000000000000000000055 /* OscReceivedElements.cpp in Sources */,
+				A10000000000000000000057 /* OscTypes.cpp in Sources */,
+				A10000000000000000000059 /* ofxOscBundle.cpp in Sources */,
+				A1000000000000000000005B /* ofxOscMessage.cpp in Sources */,
+				A1000000000000000000005D /* ofxOscReceiver.cpp in Sources */,
+				A1000000000000000000005F /* ofxOscSender.cpp in Sources */,
+				A10000000000000000000062 /* imgui_impl_glfw.cpp in Sources */,
+				A10000000000000000000065 /* imgui_impl_opengl3.cpp in Sources */,
+				A1000000000000000000006A /* imgui.cpp in Sources */,
+				A1000000000000000000006D /* imgui_demo.cpp in Sources */,
+				A1000000000000000000006F /* imgui_draw.cpp in Sources */,
+				A10000000000000000000072 /* imgui_tables.cpp in Sources */,
+				A10000000000000000000074 /* imgui_widgets.cpp in Sources */,
+				A1000000000000000000007A /* RtMidi.cpp in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		A10000000000000000000097 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A1000000000000000000008D /* Project.xcconfig */;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "Apple Development";
+				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = W2H3W29D9P;
+				PROVISIONING_PROFILE_SPECIFIER = "";
+			};
+			name = Debug;
+		};
+		A10000000000000000000098 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A1000000000000000000008D /* Project.xcconfig */;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "Apple Development";
+				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = W2H3W29D9P;
+				PROVISIONING_PROFILE_SPECIFIER = "";
+			};
+			name = Release;
+		};
+		A1000000000000000000009B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				ONLY_ACTIVE_ARCH = YES;
+			};
+			name = Debug;
+		};
+		A1000000000000000000009C /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ARCHS = (
+					arm64,
+					x86_64,
+				);
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEPLOYMENT_POSTPROCESSING = YES;
+				GCC_OPTIMIZATION_LEVEL = s;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					NDEBUG,
+				);
+				ONLY_ACTIVE_ARCH = NO;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		A10000000000000000000099 /* Build configuration list for PBXNativeTarget "ofxRemoteUIClient" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A10000000000000000000097 /* Debug */,
+				A10000000000000000000098 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A1000000000000000000009D /* Build configuration list for PBXProject "ofxRemoteUIClient" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A1000000000000000000009B /* Debug */,
+				A1000000000000000000009C /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
 	};
 	rootObject = A1000000000000000000009E /* Project object */;
 }
