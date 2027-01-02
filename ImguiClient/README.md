@@ -69,7 +69,7 @@ The **Stats** panel shows the frame rate, total parameters, and modified paramet
 
 Right-click a numbered temporary slot and choose **Send to Mixer**, or drag it to either slot beside the mixer slider. **Send to Mixer** fills the left side first, then the right. When both sides are occupied, it replaces the right side. Right-click a mixer slot and choose **Remove from Mixer** to clear that side.
 
-The mixer is always visible below the temporary slots. Assign two different slots, wait for sync to finish, and turn off **Non-Stop** to enable the slider. It reads **Mixer** while disabled and **Remix** with the current percentage while enabled. Assigning slots leaves live values unchanged.
+The seven slots and mixer share a fixed-width panel at the bottom right. The connection controls stay centered in the remaining space. Assign two different slots, wait for sync to finish, and turn off **Non-Stop** to enable the slider. It reads **Mixer** while disabled and **Remix** with the current percentage while enabled. Assigning slots leaves live values unchanged.
 
 Drag from 0 (left slot) to 1 (right slot) to mix live values. Floats, integers and RGBA channels blend linearly, with integers and channels rounded to the nearest whole number. Strings, enums and booleans use the right slot at 0.5 and above. Each drag is one undo step. Capture an empty slot to keep a mix.
 

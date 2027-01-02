@@ -246,6 +246,46 @@ void ofApp::drawBindingsPanel() {
 }
 
 
+void ofApp::drawTimelineDeleteConfirmation() {
+	// The row's context menu closes on selection. Keep the modal in the parent
+	// window so it also survives filtering or scrolling the row out of view.
+	constexpr auto title = "Delete Timeline";
+	if (timelineToDelete && !ImGui::IsPopupOpen(title)) ImGui::OpenPopup(title);
+	if (!ImGui::BeginPopupModal(title, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
+	if (!timelineToDelete) {
+		ImGui::CloseCurrentPopup();
+		ImGui::EndPopup();
+		return;
+	}
+
+	const auto &name = *timelineToDelete;
+	ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 26.f * ImGui::GetFontSize());
+	ImGui::Text("Delete the saved timeline for “%s”?", name.c_str());
+	ImGui::PopTextWrapPos();
+	if (isTimelinePlaying(name)) ImGui::TextDisabled("This will stop playback.");
+	ImGui::Spacing();
+	const bool cancel = ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape, false);
+	ImGui::SetItemDefaultFocus();
+	ImGui::SameLine();
+	const bool confirm = ImGui::Button("Delete");
+	if (confirm && !cancel && floatTimelines[bindingServer()].erase(name)) {
+		stopTimeline(name);
+		if (timelineParameter == name) {
+			timelineSelectedKeys.clear();
+			timelineDrag = TimelineDrag::None;
+			timelinePreviewTime = 0;
+			timelineOperationError.clear();
+		}
+		timelineEdited();
+		appendLog("Deleted timeline for " + name);
+	}
+	if (cancel || confirm) {
+		timelineToDelete.reset();
+		ImGui::CloseCurrentPopup();
+	}
+	ImGui::EndPopup();
+}
+
 void ofApp::drawFloatTimeline() {
 	if (!client.isReadyToSend() || !client.paramExistsForName(timelineParameter)) {
 		timelineOpen = false;
@@ -781,22 +821,7 @@ void ofApp::drawFloatTimeline() {
 		exportFloatTimeline(curve);
 	}
 	ImGui::SameLine();
-	ImGui::BeginDisabled(playing);
-	if (ImGui::Button("Remove Timeline…")) ImGui::OpenPopup("Remove Timeline");
-	if (ImGui::BeginPopupModal("Remove Timeline", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-		ImGui::TextUnformatted("Remove this parameter’s saved timeline?");
-		if (ImGui::Button("Remove")) {
-			tracks.erase(track);
-			stopTimeline(timelineParameter);
-			timelineSelectedKeys.clear();
-			timelineEdited();
-			ImGui::CloseCurrentPopup();
-		}
-		ImGui::SameLine();
-		if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
-		ImGui::EndPopup();
-	}
-	ImGui::EndDisabled();
+	if (ImGui::Button("Delete Timeline…")) timelineToDelete = timelineParameter;
 	if (!timelineOpen) timelineDrag = TimelineDrag::None;
 	ImGui::End();
 }

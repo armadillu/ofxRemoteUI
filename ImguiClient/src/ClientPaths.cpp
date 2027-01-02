@@ -124,7 +124,11 @@ std::string fileDialog(const char *title, const char *saveName) {
 			g_free(name);
 		}
 	}
+	// GLFW owns the event loop after run() returns. Send GTK's window removal
+	// now, including on Cancel, instead of waiting for the next GTK dialog.
+	gtk_native_dialog_destroy(GTK_NATIVE_DIALOG(dialog));
 	g_object_unref(dialog);
+	gdk_display_flush(gdk_display_get_default());
 	return path;
 }
 

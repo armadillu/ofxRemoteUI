@@ -78,6 +78,7 @@ private:
 	void drawAboutPanel();
 	void drawBindingsPanel();
 	void drawFloatTimeline();
+	void drawTimelineDeleteConfirmation();
 	void drawParameterDetails(const std::string &name, const RemoteUIParam &parameter, bool canBind);
 	const FloatTimeline *findFloatTimeline(const std::string &name) const;
 	using TimelineClock = std::chrono::steady_clock;
@@ -106,6 +107,7 @@ private:
 	std::unordered_map<std::string, TimelinePlayback> playingTimelines;
 	std::unordered_map<std::string, double> timelinePositions;
 	std::string timelineParameter;
+	std::optional<std::string> timelineToDelete;
 	std::string timelineFileError;
 	std::string timelineOperationError;
 	bool timelineOpen = false;

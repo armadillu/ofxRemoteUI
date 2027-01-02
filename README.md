@@ -209,6 +209,8 @@ Use the **Timeline** menu to control all timelines on the connected server. **Pl
 
 Timelines autosave in `float-timelines.json` in the client settings directory, keyed by server host and port and the exact parameter name. Playback starts stopped on launch. Use **Export** and **Import** to move a curve to another float or another client.
 
+To delete a saved timeline, right-click the parameter name and choose **Delete Timeline…** or use the same button in the editor. Confirming stops playback and removes the curve for that parameter on the current server. The parameter keeps its last value. **Cancel** or **Escape** leaves the timeline unchanged.
+
 ### Editing and temporary slots
 
 In Settings, enable **Show color parameters as HSVA** to display color parameter channels as hue, saturation, value and alpha. Disable it to display RGBA. Use **Save preferences** to retain the choice across launches.

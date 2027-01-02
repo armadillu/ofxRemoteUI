@@ -162,6 +162,63 @@ static void dragRemixSlot(ImGuiID server, int slot) {
 	}
 }
 
+static std::vector<size_t> balancedColumnStarts(const std::vector<int> &heights, size_t columns) {
+	if (columns <= 1) return {};
+	int total = 0, tallest = 0;
+	for (int height : heights) {
+		total += height;
+		tallest = std::max(tallest, height);
+	}
+
+	// Find the smallest height that can fit every group in server order.
+	// Filling each column up to the limit uses the fewest possible columns.
+	int limit = tallest, upper = total;
+	while (limit < upper) {
+		const int trial = limit + (upper - limit) / 2;
+		size_t used = 1;
+		int height = 0;
+		for (int group : heights) {
+			if (height + group > trial) {
+				++used;
+				height = 0;
+			}
+			height += group;
+		}
+		if (used > columns) limit = trial + 1;
+		else upper = trial;
+	}
+
+	// Pack backwards to find the earliest feasible start of each later column.
+	std::vector<size_t> starts(columns - 1);
+	size_t end = heights.size();
+	for (size_t column = columns - 1; column > 0; --column) {
+		int height = 0;
+		while (end > column && height + heights[end - 1] <= limit)
+			height += heights[--end];
+		starts[column - 1] = end;
+	}
+
+	// Where several breaks fit, aim for equal heights and reserve one group
+	// for each remaining column.
+	size_t first = 0;
+	for (size_t &start : starts) {
+		const double target = static_cast<double>(total) / columns;
+		int height = 0;
+		size_t next = first;
+		while (next <= heights.size() - columns) {
+			const int combined = height + heights[next];
+			if (combined > limit) break;
+			if (next > first && next >= start && std::abs(height - target) <= std::abs(combined - target)) break;
+			height = combined;
+			++next;
+		}
+		start = first = next;
+		total -= height;
+		--columns;
+	}
+	return starts;
+}
+
 void ofApp::drawParameterPanel() {
 	const ImGuiViewport *viewport = ImGui::GetMainViewport();
 	ImGui::SetNextWindowViewport(viewport->ID);
@@ -177,11 +234,11 @@ void ofApp::drawParameterPanel() {
 	}
 	const float topScale = parameterFontScale(rowHeight);
 	const float topFontSize = ImGui::GetStyle().FontSizeBase * topScale;
-	const float statsFontSize = topFontSize * .75f;
+	const float statsFontSize = topFontSize * 0.9f;
 	ImGui::PushFont(nullptr, topFontSize);
 	const float sectionGap = 10.f * topScale;
 	ImGui::PushFont(nullptr, statsFontSize);
-	const float statsWidth = std::ceil(ImGui::CalcTextSize("9999 params (9999 modified)").x + 2.f * ImGui::GetStyle().WindowPadding.x);
+	const float statsWidth = std::ceil(ImGui::CalcTextSize("999 params (999 modif)").x + 2.f * ImGui::GetStyle().WindowPadding.x);
 	const float statsReadoutHeight = 2.f * ImGui::GetTextLineHeight();
 	ImGui::PopFont();
 	const float topSectionWidth = std::max(1.f, (ImGui::GetContentRegionAvail().x - statsWidth - 2.f * sectionGap) * .5f);
@@ -306,7 +363,7 @@ void ofApp::drawParameterPanel() {
 	statusTextColor.w *= .6f;
 	ImGui::PushStyleColor(ImGuiCol_Text, statusTextColor);
 	const std::string total = ofToString(paramCount) + " params";
-	const std::string modified = ofToString(changedSinceLoad.size()) + " modified";
+	const std::string modified = ofToString(changedSinceLoad.size()) + " modif";
 	const std::string counts = total + " (" + modified + ")";
 	const bool splitCounts = ImGui::CalcTextSize(counts.c_str()).x > ImGui::GetContentRegionAvail().x;
 	const float readoutHeight = ImGui::GetTextLineHeight() * (splitCounts ? 3.f : 2.f);
@@ -326,10 +383,9 @@ void ofApp::drawParameterPanel() {
 	ImGui::PopFont();
 	ImGui::EndChild();
 
-	const float availableWidth = std::max(1.f, ImGui::GetContentRegionAvail().x - ImGui::GetStyle().WindowPadding.x * 2.f);
 	const float footerSpacing = ImGui::GetStyle().ItemSpacing.x;
 	auto footerButtonWidth = [](const char *label) { return ImGui::CalcTextSize(label).x + ImGui::GetStyle().FramePadding.x * 2.f; };
-	const float hostWidth = std::floor(110.f * footerScale);
+	const float hostWidth = std::floor(90.f * footerScale);
 	const float portWidth = std::floor(60.f * footerScale);
 	const float hostPortGap = 10.f * footerScale;
 	const bool syncingParams = client.isReadyToSend() && (client.isSyncingParameters() || !receivedFullSync);
@@ -364,12 +420,9 @@ void ofApp::drawParameterPanel() {
 	const float controlsWidth = std::max(connectionRowWidth, serverLabelWidth + minDropdownWidth + footerSpacing + syncControlsWidth);
 	const float serverDropdownWidth = std::floor(controlsWidth - serverLabelWidth - footerSpacing - syncControlsWidth);
 
-	// Both rows move together once centering would encroach on the slots.
 	const float helpWidth = ImGui::CalcTextSize("(?)").x + ImGui::GetStyle().ItemInnerSpacing.x;
-	const float requiredWidth = controlsWidth + sectionGap + helpWidth + slotWidth;
-	const float controlsOffset = std::max(0.f, std::min((availableWidth - controlsWidth) * .5f, availableWidth - requiredWidth));
-	// Retain the footer's existing minimum-width allowance after moving the status text.
-	minimumWindowWidth = static_cast<int>(std::ceil(requiredWidth + 4.f * ImGui::GetStyle().WindowPadding.x));
+	const float slotPanelWidth = std::ceil(helpWidth + slotWidth + 2.f * style.WindowPadding.x);
+	minimumWindowWidth = static_cast<int>(std::ceil(controlsWidth + 4.f * style.WindowPadding.x + sectionGap + slotPanelWidth));
 	const float rowStep = ImGui::GetFrameHeightWithSpacing() + std::round(6.f * footerScale);
 	const float slotTop = std::round((ImGui::GetFrameHeight() - cellSize) * .5f);
 	const float footerHeight = 2.f * ImGui::GetStyle().WindowPadding.y + rowStep + ImGui::GetFrameHeight();
@@ -408,27 +461,23 @@ void ofApp::drawParameterPanel() {
 		const float effectiveRowHeight = rowHeight > 0.f ? rowHeight : defaultRowHeight;
 		const float minimumColumnWidth = 160.f + (columnBaseWidth - 160.f) * effectiveRowHeight / defaultRowHeight;
 		const int columnCount = std::max(1, std::min(static_cast<int>(blockCount), static_cast<int>(ImGui::GetContentRegionAvail().x / minimumColumnWidth)));
-		if (columnCount > 1) ImGui::Columns(columnCount, "parameter-columns", false);
+		constexpr float groupBottomPadding = 4.f;
 		std::vector<size_t> columnStarts;
-		size_t remainingRows = visible.size() + blockCount, rowsInColumn = 0;
-		int columnsRemaining = columnCount;
-		for (size_t i = 0; i < blockCount; ++i) {
-			const size_t blockRows = blockStarts[i + 1] - blockStarts[i] + 1; // Include spacing between groups.
-			if (rowsInColumn && columnsRemaining > 1) {
-				const double target = static_cast<double>(remainingRows) / columnsRemaining;
-				const bool mustAdvance = blockCount - i == static_cast<size_t>(columnsRemaining - 1);
-				if (mustAdvance || std::abs(static_cast<double>(rowsInColumn) - target) <= std::abs(static_cast<double>(rowsInColumn + blockRows) - target)) {
-					columnStarts.push_back(i);
-					remainingRows -= rowsInColumn;
-					rowsInColumn = 0;
-					--columnsRemaining;
-				}
+		if (columnCount > 1) {
+			const float parameterRowHeight = ImGui::GetFrameHeightWithSpacing();
+			std::vector<int> heights;
+			heights.reserve(blockCount);
+			for (size_t i = 0; i < blockCount; ++i) {
+				const size_t rows = blockStarts[i + 1] - blockStarts[i];
+				const bool headerOnly = rows == 1 && parameters[visible[blockStarts[i]]]->type == REMOTEUI_PARAM_SPACER;
+				const float padding = headerOnly ? 0.f : groupBottomPadding + style.ItemSpacing.y;
+				heights.push_back(static_cast<int>(std::round(rows * parameterRowHeight + padding + style.ItemSpacing.y)));
 			}
-			rowsInColumn += blockRows;
+			columnStarts = balancedColumnStarts(heights, columnCount);
+			ImGui::Columns(columnCount, "parameter-columns", false);
 		}
 		ImDrawList *drawList = ImGui::GetWindowDrawList();
 		const float parameterIndent = ImGui::GetStyle().IndentSpacing * .5f;
-		const float groupBottomPadding = 4.f;
 		size_t nextColumn = 0;
 		ImDrawListSplitter background;
 		for (size_t i = 0; i < blockCount; ++i) {
@@ -534,6 +583,7 @@ void ofApp::drawParameterPanel() {
 	ImGui::EndChild();
 	ImGui::PopStyleColor();
 	parameterLock.unlock();
+	drawTimelineDeleteConfirmation();
 	if (bindingPopupRequested) {
 		const ImGuiViewport *viewport = ImGui::GetMainViewport();
 		ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x + viewport->WorkSize.x * .5f,
@@ -585,16 +635,15 @@ void ofApp::drawParameterPanel() {
 	}
 	ImGui::SetCursorPosY(ImGui::GetCursorPosY() + parameterListGap);
 	ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * footerScale);
-	ImGui::BeginChild("bottom-controls", ImVec2(0, footerHeight), ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoScrollbar);
+	const float connectionPanelWidth = std::max(1.f, ImGui::GetContentRegionAvail().x - sectionGap - slotPanelWidth);
+	ImGui::BeginChild("connection-controls", ImVec2(connectionPanelWidth, footerHeight), ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoScrollbar);
 	const ImVec2 origin = ImGui::GetCursorPos();
-	// Keep the wider layout measurements so the shorter fields leave space beside the slots.
-	constexpr float fieldWidthReduction = 20.f;
-	const float controlsX = origin.x + controlsOffset;
+	const float controlsX = origin.x + std::max(0.f, std::floor((ImGui::GetContentRegionAvail().x - controlsWidth) * .5f));
 	ImGui::SetCursorPosX(controlsX);
 	ImGui::AlignTextToFramePadding();
 	ImGui::TextUnformatted("Host:");
 	ImGui::SameLine();
-	ImGui::SetNextItemWidth(hostWidth - fieldWidthReduction);
+	ImGui::SetNextItemWidth(hostWidth);
 	ImGui::InputTextWithHint("##host", "Host / IP", hostBuffer, sizeof(hostBuffer));
 	ImGui::SameLine(0.f, footerSpacing + hostPortGap);
 	ImGui::AlignTextToFramePadding();
@@ -643,7 +692,7 @@ void ofApp::drawParameterPanel() {
 	ImGui::AlignTextToFramePadding();
 	ImGui::TextUnformatted(serverLabel.c_str());
 	ImGui::SameLine();
-	ImGui::SetNextItemWidth(serverDropdownWidth - fieldWidthReduction);
+	ImGui::SetNextItemWidth(serverDropdownWidth);
 	const bool serverDropdownOpen = ImGui::BeginCombo("##servers", serverPreview.c_str());
 		if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip)) {
 			ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
@@ -676,8 +725,11 @@ void ofApp::drawParameterPanel() {
 	}
 	ImGui::SameLine(0.f, syncContinuousGap); ImGui::Checkbox("Non-Stop", &continuousRefresh);
 
-	const float slotX = origin.x + availableWidth - slotWidth;
-	ImGui::SetCursorPos(ImVec2(slotX - helpWidth, origin.y));
+	ImGui::EndChild();
+	ImGui::SameLine(0.f, sectionGap);
+	ImGui::BeginChild("slot-controls", ImVec2(slotPanelWidth, footerHeight), ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoScrollbar);
+	const ImVec2 slotOrigin = ImGui::GetCursorPos();
+	const float slotX = slotOrigin.x + helpWidth;
 	ImGui::AlignTextToFramePadding();
 	ImGui::TextDisabled("(?)");
 	if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip)) {
@@ -686,10 +738,10 @@ void ofApp::drawParameterPanel() {
 			"Drag a numbered slot into a mixer input or right-click and choose Send to Mixer.\n"
 			"Seven slots per server IP and port. Saved automatically when you quit.");
 	}
-	ImGui::SetCursorPos(ImVec2(slotX, origin.y + slotTop));
+	ImGui::SetCursorPos(ImVec2(slotX, slotOrigin.y + slotTop));
 	const ImVec2 slotsTop = ImGui::GetCursorScreenPos();
 	drawSlots(cellSize, slotGap, paramCount);
-	ImGui::SetCursorPos(ImVec2(slotX, origin.y + rowStep));
+	ImGui::SetCursorPos(ImVec2(slotX, slotOrigin.y + rowStep));
 	drawRemixMixer(slotsTop, cellSize, slotGap, slotWidth);
 	ImGui::EndChild();
 	ImGui::PopFont();
@@ -1313,6 +1365,8 @@ void ofApp::drawParameter(const std::string &name, const RemoteUIParam &p, const
 					if (timelinePlaying) pauseTimeline(name, *timeline);
 					else startTimeline(name, timelinePosition(name, *timeline));
 				}
+				if (timeline && ImGui::MenuItem("Delete Timeline…"))
+					timelineToDelete = name;
 				if (timeline && ImGui::BeginMenu("Parameter Details")) {
 					drawParameterDetails(name, popupValue, false);
 					ImGui::EndMenu();

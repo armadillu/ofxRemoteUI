@@ -563,6 +563,7 @@ void ofApp::disconnectFromServer() {
 void ofApp::clearConnectionView() {
 	playingTimelines.clear();
 	timelinePositions.clear();
+	timelineToDelete.reset();
 	timelineOpen = false;
 	timelineDrag = TimelineDrag::None;
 	undoStack.clear();
